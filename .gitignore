@@ -1,0 +1,8 @@
+/target/
+/.tools/
+*.jks
+*.keystore
+*.apk
+*.ipa
+*.p12
+.env
