@@ -144,6 +144,9 @@ body.watching [role=status]{z-index:20}
 .skip[hidden],.mini .skip,.pip .skip{display:none}
 .drawer{bottom:0;right:0;width:min(100%,440px);background:#221e2f;max-height:92%;overflow:auto;padding:16px;border-radius:18px 18px 0 0;z-index:2}
 .drawer .row{margin-top:10px}
+.bookmark>button:first-child{flex:1 0 100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
+.bookmark form{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.bookmark input{flex:1 0 100%;min-width:0}
 .miniTools,.idle .playerTop,.idle .playerBottom,.mini .playerTop,.mini .playerBottom,.pip .playerTop,.pip .playerBottom,.pip .drawer,.mini .drawer{display:none}
 .screen.mini{inset:auto 10px calc(84px + env(safe-area-inset-bottom)) auto;width:min(85vw,320px);aspect-ratio:16/9;border-radius:14px;overflow:hidden;box-shadow:0 8px 32px #0007}
 .miniTools{bottom:4px}

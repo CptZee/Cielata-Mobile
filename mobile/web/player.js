@@ -245,12 +245,33 @@ function playFile(file,m,v,token,pack=null,sourceKey=null){
         write('marks',marks);showTools();
       };
       drawer.append(el('h2','Bookmarks'),form);
-      (marks[id]||[]).forEach((mark,i)=>{
-        const row=el('div','','row');
-        row.append(btn(clock(mark.at)+' '+mark.label,()=>{seekTo(mark.at);drawer.hidden=true;wake()}),
-          btn('Remove',()=>{marks[id].splice(i,1);write('marks',marks);showTools()}));
+      const entries=marks[id]||[];
+      for(const [i,mark] of [...entries.entries()].sort((a,b)=>a[1].at-b[1].at)){
+        const row=el('div','','row bookmark');
+        const jump=btn(clock(mark.at)+' '+mark.label,()=>{seekTo(mark.at);drawer.hidden=true;wake()});
+        const rename=btn('Rename',()=>{
+          const editor=el('form'),input=el('input');
+          input.setAttribute('aria-label','Bookmark label at '+clock(mark.at));
+          input.maxLength=60;input.value=mark.label;
+          function finish(){
+            row.replaceChildren(jump,rename,remove);
+            rename.focus();
+          }
+          editor.onsubmit=e=>{
+            e.preventDefault();
+            mark.label=input.value.trim();
+            write('marks',marks);
+            jump.textContent=clock(mark.at)+' '+mark.label;
+            finish();
+          };
+          editor.append(input,el('button','Save','primary'),btn('Cancel',finish));
+          row.replaceChildren(editor);
+          input.focus();input.select();
+        });
+        const remove=btn('Remove',()=>{entries.splice(i,1);write('marks',marks);showTools()});
+        row.append(jump,rename,remove);
         drawer.append(row);
-      });
+      }
     }
     extras();
   }

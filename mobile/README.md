@@ -1,4 +1,11 @@
-# Cielata Android 0.4.2 test build
+# Cielata Android 0.4.3 test build
+
+## Playback bookmarks
+
+Open More during playback to bookmark the current position. Bookmarks appear
+in time order. Tap a time to seek or Rename to edit its label. Saving an empty
+label keeps the timestamp. Bookmarks stay on this device in the current profile
+and are hidden in private sessions and child profiles.
 
 ## Source filtering
 Open Sources and tap an installed provider to load its results. More → Change source opens the same controls in the player. Filter by quality, type, provider, codec, language, minimum seeders, maximum size, HDR and exclusions. Settings → Data saver hides 4K and 1080p independently of Clear filters. Results stay in provider order and load 20 at a time after filtering. Smart Play chooses among loaded playable matches. Prioritize reliable torrents is optional. Popular marks the provider's highest reported seeder count of at least ten. Last used is saved as a fingerprint per title or episode after playback starts. Private sessions skip filter and source history writes. Clear history removes those fingerprints.
