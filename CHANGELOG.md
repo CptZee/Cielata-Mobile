@@ -1,5 +1,9 @@
 # Android release history
 
+## 0.5.6 (unreleased)
+
+- Use the profile's double-tap and swipe setting for seekable on-demand HLS and DASH playback.
+
 ## 0.5.5 (unreleased)
 
 - Enable double-tap seeking and horizontal swipe previews per profile in the regular player.

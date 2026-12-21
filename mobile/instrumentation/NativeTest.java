@@ -2,6 +2,10 @@ package app.cielata.mobile;
 
 import android.content.Context;
 import android.os.*;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.TextView;
+import androidx.media3.ui.PlayerView;
 import androidx.media3.common.*;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -27,6 +31,46 @@ public class NativeTest {
         try{ReleaseCheck.parse(release,"0.1.0");fail("preview accepted");}catch(IOException expected){}
         release.put("prerelease",false).put("assets",new JSONArray());
         try{ReleaseCheck.parse(release,"0.1.0");fail("missing assets accepted");}catch(IOException expected){}
+    }
+    private void touch(PlayerView view,int action,float x){
+        long now=SystemClock.uptimeMillis();
+        MotionEvent event=MotionEvent.obtain(now,now,action,x,200,0);
+        try{view.dispatchTouchEvent(event);}finally{event.recycle();}
+    }
+    private void gestures(Context ctx,ExoPlayer p){
+        p.pause();p.seekTo(2000);
+        PlayerView view=new PlayerView(ctx);
+        view.layout(0,0,1000,600);
+        view.setPlayer(p);view.hideController();
+        TextView hint=new TextView(ctx);
+        AtomicBoolean active=new AtomicBoolean(true);
+        AdaptiveSeek seek=new AdaptiveSeek(view,p,hint,active::get);
+        view.setOnTouchListener(seek);
+        try{
+            touch(view,MotionEvent.ACTION_DOWN,200);
+            touch(view,MotionEvent.ACTION_MOVE,450);
+            assertEquals(View.VISIBLE,hint.getVisibility());
+            assertEquals(2000,p.getCurrentPosition());
+            touch(view,MotionEvent.ACTION_CANCEL,450);
+            assertEquals(View.GONE,hint.getVisibility());
+            assertEquals(2000,p.getCurrentPosition());
+            touch(view,MotionEvent.ACTION_DOWN,200);
+            touch(view,MotionEvent.ACTION_MOVE,450);
+            touch(view,MotionEvent.ACTION_UP,450);
+            assertEquals(2000+p.getDuration()/4,p.getCurrentPosition(),2);
+            for(int x:new int[]{100,900}){
+                for(int i=0;i<2;i++){
+                    touch(view,MotionEvent.ACTION_DOWN,x);
+                    touch(view,MotionEvent.ACTION_UP,x);
+                }
+                assertEquals(x==100?0:10000,p.getCurrentPosition());
+            }
+            p.seekTo(2000);
+            touch(view,MotionEvent.ACTION_DOWN,200);
+            active.set(false);
+            touch(view,MotionEvent.ACTION_UP,700);
+            assertEquals(2000,p.getCurrentPosition());
+        }finally{seek.reset();view.setPlayer(null);}
     }
     @Test public void dash()throws Exception {play("test.mpd");}
     @Test public void hls()throws Exception {play("master.m3u8");}
@@ -64,7 +108,10 @@ public class NativeTest {
             assertTrue(rendered.await(30,TimeUnit.SECONDS));assertNull(error.get());
             assertTrue("Expected two resolutions",variants.get()>=2);
             Thread.sleep(1200);
-            i.runOnMainSync(()->assertTrue(player.get().getCurrentPosition()>0));
+            i.runOnMainSync(()->{
+                assertTrue(player.get().getCurrentPosition()>0);
+                gestures(ctx,player.get());
+            });
         }finally{i.runOnMainSync(()->player.get().release());}
     }
     @Test public void encryptedSyncAndConflict()throws Exception{

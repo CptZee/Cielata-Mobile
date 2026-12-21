@@ -28,10 +28,11 @@ final class AdaptivePlayer {
     private boolean saver;
     private AdaptiveHosts hosts;
     private AlertDialog hostDialog;
+    private AdaptiveSeek seek;
     private boolean foreground;
     void foreground(boolean visible){
         foreground=visible;
-        if(!visible)cancelPrompt();
+        if(!visible){cancelPrompt();if(seek!=null)seek.reset();}
     }
     private void cancelPrompt(){
         if(hosts!=null)hosts.cancelPrompt();
@@ -67,7 +68,7 @@ final class AdaptivePlayer {
     AdaptivePlayer(MainActivity activity,WebView web,Providers providers){
         this.activity=activity;this.web=web;this.providers=providers;
     }
-    @JavascriptInterface public void open(int id,String token,long start,boolean dataSaver,String language){
+    @JavascriptInterface public void open(int id,String token,long start,boolean dataSaver,String language,boolean gestures){
         URL url=providers.takeMedia(token);
         activity.runOnUiThread(()->{
             if(activity.isDestroyed())return;
@@ -105,6 +106,14 @@ final class AdaptivePlayer {
                 PlayerView view=new PlayerView(activity);
                 view.setKeepContentOnPlayerReset(false);view.setPlayer(player);view.setShowSubtitleButton(true);
                 overlay.addView(view,new FrameLayout.LayoutParams(-1,-1));
+                if(gestures){
+                    TextView hint=new TextView(activity);
+                    hint.setTextColor(0xffffffff);hint.setBackgroundColor(0xed171320);
+                    hint.setTextSize(20);hint.setPadding(24,12,24,12);
+                    overlay.addView(hint,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+                    seek=new AdaptiveSeek(view,player,hint,()->foreground&&!activity.isInPictureInPictureMode());
+                    view.setOnTouchListener(seek);
+                }
                 actions=new LinearLayout(activity);
                 button("Close",()->close(false));button("Quality",this::quality);
                 button("Sleep",this::sleepMenu);button("PiP",()->activity.nativePip());
@@ -174,7 +183,7 @@ final class AdaptivePlayer {
         }
         if(!activity.isDestroyed())web.evaluateJavascript("window.adaptiveProgress("+session+","+at+","+length+","+closed+","+error+")",null);
     }
-    void pip(boolean active){if(active)cancelPrompt();if(actions!=null)actions.setVisibility(active?View.GONE:View.VISIBLE);}
+    void pip(boolean active){if(active){cancelPrompt();if(seek!=null)seek.reset();}if(actions!=null)actions.setVisibility(active?View.GONE:View.VISIBLE);}
     boolean active(){return player!=null;}
     void pause(){if(player!=null){player.pause();report(false,false);}}
     void close(boolean error){
@@ -182,6 +191,7 @@ final class AdaptivePlayer {
         if(hosts!=null)hosts.close();
         hosts=null;cancelPrompt();
         handler.removeCallbacks(sleep);sleepUntil=0;handler.removeCallbacks(tick);report(true,error);
+        if(seek!=null){seek.reset();seek=null;}
         ExoPlayer old=player;player=null;
         if(overlay!=null&&overlay.getChildAt(0) instanceof PlayerView)
             ((PlayerView)overlay.getChildAt(0)).setPlayer(null);

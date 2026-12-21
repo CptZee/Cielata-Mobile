@@ -1,4 +1,4 @@
-# Cielata Android 0.5.5
+# Cielata Android 0.5.6
 
 ## Native adaptive playback
 
@@ -45,7 +45,8 @@ Enable Double-tap and swipe to seek in Settings for this profile. Double-tap
 the left or right side of a video to go back or forward ten seconds. Drag
 horizontally to preview a time and lift to seek. The middle is reserved for
 showing controls. Gestures are off by default and excluded from watch parties,
-mini player, picture-in-picture and native adaptive playback.
+mini player and picture-in-picture. Native HLS and DASH support these gestures
+for seekable on-demand videos. Live streams keep their standard controls.
 
 ## Sleep timer
 

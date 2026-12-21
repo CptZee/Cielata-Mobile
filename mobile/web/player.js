@@ -5,7 +5,7 @@ function startAdaptive(m,v,token,sourceKey){
   const previous=historyMap[identify(m,v)];
   const start=previous&&!previous.done?Math.floor(previous.at*1000):0;
   adaptiveSession={id:++adaptiveId,m,v,profile:viewer.id,sourceKey,hidden:privateMode};
-  window.CielataAdaptive.open(adaptiveId,token,start,!!prefs.saver,prefs.audio||'en');
+  window.CielataAdaptive.open(adaptiveId,token,start,!!prefs.saver,prefs.audio||'en',!!prefs.gestures);
 }
 window.adaptiveProgress=(id,at,length,closed,error)=>{
   const s=adaptiveSession;

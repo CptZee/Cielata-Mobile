@@ -8,7 +8,7 @@ $dir='target/stream-tests/streams'
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 Push-Location $dir
 try{
-    $video=@('-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=640x360:rate=24','-t','8','-map','0:v','-map','0:v','-c:v','libx264','-pix_fmt','yuv420p','-preset','ultrafast','-g','48','-b:v:0','700k','-s:v:1','320x180','-b:v:1','200k')
+    $video=@('-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=640x360:rate=24','-t','24','-map','0:v','-map','0:v','-c:v','libx264','-pix_fmt','yuv420p','-preset','ultrafast','-g','48','-b:v:0','700k','-s:v:1','320x180','-b:v:1','200k')
     & ffmpeg.exe @video -f hls -hls_time 2 -hls_list_size 0 -var_stream_map 'v:0 v:1' -master_pl_name master.m3u8 'level%v.m3u8'
     if($LASTEXITCODE){throw 'HLS fixture'}
     & ffmpeg.exe @video -f dash -adaptation_sets 'id=0,streams=v' -seg_duration 2 test.mpd
