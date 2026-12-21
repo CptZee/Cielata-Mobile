@@ -40,9 +40,11 @@ const base='https://app.cielata.invalid/';
       pauseTransfer(){window.jobState=sessionStorage.mockTransfer='paused'},
       discardTransfer(){return true},
       removeVideo(){return true},
-      release(){},reset(){},seal(){return 'encrypted'},open(){return 'https://provider.example/manifest.json'}
+      release(){},reset(){},seal(key,url){return url.includes('?renewed')?'refreshed':'encrypted'},
+      open(key){return key.includes(':download:')?'https://video.example/sample.webm':'https://provider.example/manifest.json'}
     };
   });
+  let renew=false;
   await page.route('**/*',route=>{
     const url=route.request().url();
     if(url.startsWith(base+'swarm/')||url===base+'offline/sample.webm'){
@@ -58,6 +60,9 @@ const base='https://app.cielata.invalid/';
       if(url.endsWith('caption'))return route.fulfill({body:'WEBVTT\\n\\n00:00:00.000 --> 00:00:30.000\\nSample caption'.replaceAll('\\n','\n')});
       if(url.endsWith('torrent'))return route.fulfill({body:'fixture'});
       if(url.endsWith('video'))return route.fulfill({contentType:'video/webm',path:path.join(__dirname,'../target/mobile/fixture.webm')});
+      if(renew&&url.endsWith('sources'))return route.fulfill({json:{streams:[
+        {url:'https://other.example/sample.webm'},{url:'https://video.example/sample.webm?renewed'}
+      ]}});
       if(url.endsWith('manifest'))return route.fulfill({json:{name:'Fixture',resources:['stream','subtitles']}});
       return route.fulfill({json:{subtitles:[{lang:'eng',url:'https://subs.example/english.vtt'}],streams:[{title:'Torrent fixture',description:'1080p x265 English 👤 28 💾 3.8 GB',name:'HDR',fileIdx:5,infoHash:'a'.repeat(40)},{title:'Sample',url:'https://video.example/sample.webm'},{url:'http://bad.example'},{title:'Torrent file link',url:'https://files.example/small.torrent'},{title:'Browser offer',externalUrl:'https://watch.example/movie'},
         ...Array.from({length:51},(_,i)=>({title:'Clip '+i+' SD',infoHash:'c'.repeat(40),fileIdx:i})),
@@ -167,7 +172,7 @@ const base='https://app.cielata.invalid/';
   const queue=await page.evaluate(()=>localStorage.pendingDownload);
   assert.equal(JSON.parse(queue).waiting.length,2);
   assert.ok(!queue.includes('video.example'));
-  const before=calls.length;
+  let before=calls.length;
   await click('Library');
   await click('Move up next');
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.pendingDownload).waiting[0].v.episode),2);
@@ -177,6 +182,28 @@ const base='https://app.cielata.invalid/';
   await page.evaluate(()=>window.jobState='failed');
   await click('Retry download');
   await page.getByText('Downloading · 35%',{exact:true}).waitFor();
+  renew=true;
+  await page.evaluate(()=>{prefs.refreshLinks=true;window.jobState='expired';watchDownload()});
+  await page.waitForFunction(()=>window.jobState==='running:35');
+  const updated=await page.evaluate(()=>localStorage.pendingDownload);
+  assert.equal(JSON.parse(updated).sealed,'refreshed');
+  assert.equal(JSON.parse(updated).waiting.length,1);
+  assert.ok(!updated.includes('renewed'));
+  assert.equal(calls.length,++before);
+  await page.evaluate(()=>{window.jobState='expired';watchDownload()});
+  await page.getByRole('button',{name:'Refresh link'}).waitFor();
+  assert.equal(calls.length,before);
+  await click('Refresh link');
+  await page.waitForFunction(()=>window.jobState==='running:35');
+  assert.equal(calls.length,++before);
+  await page.evaluate(()=>{prefs.refreshLinks=false});
+  assert.ok(await page.evaluate(()=>{
+    const original='https://video.example/sample.webm';
+    const check=streams=>refreshedSource(streams,original,{name:'Fixture'})===null;
+    return check([{url:original}])&&check([{url:'https://elsewhere.example/sample.webm'}])&&
+      check([{url:original+'?a'},{url:original+'?b'}]);
+  }));
+  renew=false;
   await page.evaluate(()=>window.jobState='done:sample.webm');
   await page.getByRole('heading',{name:'Queue fixture S2 E2',exact:true}).waitFor();
   await page.waitForFunction(()=>window.activeId===JSON.parse(localStorage.pendingDownload).id);
@@ -257,7 +284,24 @@ const base='https://app.cielata.invalid/';
   await restart();
   assert.equal(await page.evaluate(()=>window.attempts),0);
   await click('Settings');
-  await page.getByLabel('Download storage limit').selectOption('2');
+  const amount=page.getByLabel('Download storage limit');
+  const unit=page.getByLabel('Storage unit');
+  await page.setViewportSize({width:320,height:680});
+  assert.ok(await page.locator('.storageLimit').evaluate(f=>f.scrollWidth<=f.clientWidth));
+  await page.setViewportSize({width:360,height:760});
+  await amount.fill('72.5');await click('Save limit');
+  await page.getByText('Saved 72.5 GiB.').waitFor();
+  for(const bad of ['','0','-5','abc','1e3','9999999999999999999']){
+    await amount.fill(bad);await click('Save limit');
+    assert.equal(await amount.getAttribute('aria-invalid'),'true');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.preferences).storageGiB),72.5);
+  }
+  await click('Remove limit');
+  assert.equal(await page.evaluate(()=>storageLimit()),0);
+  await unit.selectOption('MiB');await amount.fill('750,5');await click('Save limit');
+  await restart();await click('Settings');
+  assert.equal(await amount.inputValue(),'750.5');
+  assert.equal(await unit.inputValue(),'MiB');
   await page.getByText('Recover interrupted downloads',{exact:true}).click();
   await restart();
   await page.waitForFunction(()=>window.attempts===1);
@@ -274,12 +318,16 @@ const base='https://app.cielata.invalid/';
   await restart();
   await page.waitForFunction(()=>window.jobState==='running:35');
   assert.equal(await page.evaluate(()=>window.attempts),1);
-  assert.equal(await page.evaluate(()=>window.budget),2147483648);
+  assert.equal(await page.evaluate(()=>window.budget),750.5*1048576);
   await page.evaluate(()=>window.jobState='done:sample.webm');
   await page.waitForFunction(()=>!localStorage.pendingDownload);
   await click('Library');
   assert.equal(await page.locator('.downloadList').getByText('Recovered movie').count(),1);
-  console.log('Recovery opt-in, refusal, pause, failure and completion outside Library passed');
+  await click('Settings');
+  await amount.fill('0.001');await click('Save limit');
+  await page.getByText(/over the limit/).waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.downloads).length),1);
+  console.log('Custom caps, queue order, link refresh, opt-in recovery and offline completion passed');
   assert.deepEqual(errors,[]);
   console.log('Provider consent, refusal, installation, playback and disabling passed with mock bridge');
  }finally{await browser.close()}

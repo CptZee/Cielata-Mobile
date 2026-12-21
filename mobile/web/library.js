@@ -124,6 +124,8 @@ function settings(){
   }
   downloadSettings(options);
   if(bridge?.startTransfer){
+    options.append(option('Refresh expired download links',prefs,'refreshLinks',()=>write('preferences',prefs)),
+      el('p','Ask the original provider for a new link once per download when this profile is open. Host approval still applies.'));
     options.append(option('Recover interrupted downloads',prefs,'recoverDownloads',()=>write('preferences',prefs)),
       el('p','After Android closes the app, ask to resume an active download when you return to this profile. The media host needs your approval again. Paused and failed downloads stay manual.'));
   }

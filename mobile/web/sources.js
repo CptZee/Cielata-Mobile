@@ -195,18 +195,64 @@ const recoveryPrompts=new Set();
 function downloadBytes(){
   return read('downloads',[]).reduce((sum,x)=>sum+Number(bridge.videoSize(x.name)),0);
 }
+const storageUnits={MiB:1048576,GiB:1073741824};
+function storageLimit(){
+  const bytes=Math.floor((prefs.storageGiB||0)*storageUnits.GiB);
+  return Number.isSafeInteger(bytes)&&bytes>0?bytes:0;
+}
+function storageText(bytes){
+  if(bytes<1024)return bytes+' B';
+  const unit=bytes>=storageUnits.GiB?'GiB':bytes>=storageUnits.MiB?'MiB':'KiB';
+  return Number((bytes/(storageUnits[unit]||1024)).toFixed(2))+' '+unit;
+}
 function downloadSettings(panel){
   if(!bridge?.videoSize)return;
-  const limit=el('select');
-  limit.setAttribute('aria-label','Download storage limit');
-  for(const n of [0,1,2,5,10,20,50])limit.append(new Option(n?n+' GiB':'No profile limit',String(n)));
-  limit.value=String(prefs.storageGiB||0);
-  limit.onchange=()=>{
-    prefs.storageGiB=Number(limit.value);write('preferences',prefs);
+  const used=downloadBytes();
+  const form=el('form','','storageLimit'),amount=el('input'),units=el('select');
+  const summary=el('p'),status=el('p'),meter=el('progress');
+  const fields=el('div','','filterPair'),actions=el('div','','row');
+  const submit=el('button','Save limit','primary');
+  const clear=btn('Remove limit',()=>save(0));
+  amount.type='text';amount.inputMode='decimal';amount.placeholder='Enter amount';
+  amount.setAttribute('aria-label','Download storage limit');
+  units.setAttribute('aria-label','Storage unit');
+  for(const unit of ['GiB','MiB'])units.append(new Option(unit,unit));
+  units.value=prefs.storageUnit==='MiB'?'MiB':'GiB';
+  amount.value=storageLimit()?String(prefs.storageGiB*storageUnits.GiB/storageUnits[units.value]):'';
+  status.setAttribute('aria-live','polite');
+  meter.setAttribute('aria-label','Download storage used');
+  function update(){
+    const limit=storageLimit();
+    clear.hidden=meter.hidden=!limit;
+    meter.max=limit||1;meter.value=Math.min(used,limit);
+    const remaining=limit-used;
+    summary.textContent=storageText(used)+' used. '+(!limit?'No profile limit.':
+      remaining<0?storageText(-remaining)+' over the limit.':storageText(remaining)+' remaining.');
+  }
+  function save(gib){
+    const next={...prefs,storageGiB:gib,storageUnit:units.value};
+    if(!write('preferences',next))return;
+    Object.assign(prefs,next);
+    amount.value=gib?String(gib*storageUnits.GiB/storageUnits[units.value]):'';
+    amount.removeAttribute('aria-invalid');
+    status.textContent=gib?'Saved '+amount.value+' '+units.value+'.':'Limit removed.';
+    update();
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const raw=amount.value.trim().replace(',','.');
+    const bytes=Number(raw)*storageUnits[units.value];
+    if(!/^(?:\d+\.?\d*|\.\d+)$/.test(raw)||bytes<1||!Number.isSafeInteger(Math.floor(bytes))){
+      amount.setAttribute('aria-invalid','true');
+      status.textContent='Enter a positive number, such as 1.5. Choose Remove limit for unlimited storage.';
+      amount.focus();return;
+    }
+    save(bytes/storageUnits.GiB);
   };
-  const box=el('div','','filterPair');
-  box.append(el('span','Download limit'),limit);
-  panel.append(box,el('p',(downloadBytes()/1073741824).toFixed(2)+' GiB downloaded by this profile. Changes apply on the next start or resume. Existing files stay on the device.'));
+  fields.append(amount,units);actions.append(submit,clear);
+  form.append(el('h3','Download limit'),summary,meter,fields,actions,status,
+    el('small','Applies to this profile when a download starts or resumes. Existing videos stay on the device.'));
+  panel.append(form);update();
 }
 function jobTitle(job){
   return job.m.name+(job.v?' S'+job.v.season+' E'+job.v.episode:'');
@@ -252,6 +298,47 @@ function finishDownload(job,name){
   inform('Available offline');
   return true;
 }
+let refreshingJob=null;
+function renewableProvider(job){
+  return job.provider&&enabledStreams().find(p=>p.sealed===job.provider);
+}
+function refreshedSource(streams,original,provider){
+  const old=new URL(original);
+  const matches=streams.map(r=>sourceCandidate(r,provider.name)).filter(s=>
+    s?.type===2&&!s.adaptive&&s.href.origin===old.origin&&s.href.pathname===old.pathname);
+  if(matches.length!==1||matches[0].href.href===old.href)return null;
+  return matches[0].href.href;
+}
+async function refreshDownload(job,automatic=false){
+  const profile=viewer.id,provider=renewableProvider(job);
+  const ready=()=>!privateMode&&!choosing&&!viewer.kid&&!document.hidden&&profile===viewer.id&&
+    read('pendingDownload',null)?.id===job.id&&renewableProvider(job)&&
+    bridge.transferState(job.id)==='expired'&&(!automatic||prefs.refreshLinks);
+  if(!provider||refreshingJob||authorizingDownload||!ready())return;
+  refreshingJob=job.id;
+  try{
+    const current=read('pendingDownload',null);
+    if(automatic&&current.refreshTried)return;
+    if(!write('pendingDownload',{...current,refreshTried:true}))return;
+    const manifest=new URL(bridge.open(profile,provider.sealed));
+    if(manifest.protocol!=='https:'||manifest.host!==provider.host)throw Error();
+    const id=identify(job.m,job.v);
+    const data=await providerData(new URL('stream/'+job.m.type+'/'+id+'.json',manifest).href);
+    if(!ready())return;
+    const context=profile+':download:'+job.id;
+    const url=refreshedSource(data.streams,bridge.open(context,job.sealed),provider);
+    if(!url)throw Error();
+    const token=await authorize(url,true);
+    if(!ready()){bridge.release(token);return}
+    const sealed=bridge.seal(context,url);
+    if(!sealed||!write('pendingDownload',{...read('pendingDownload',null),sealed})){
+      bridge.release(token);return;
+    }
+    startDownload(job,token);
+  }catch{
+    if(ready())inform('Could not refresh this link. Try again or choose a new source.');
+  }finally{refreshingJob=null}
+}
 function resumeDownload(job){
   const url=bridge.open(viewer.id+':download:'+job.id,job.sealed);
   if(!url)return inform('Cancel this download and choose the source again');
@@ -268,6 +355,8 @@ function watchDownload(recover=false){
     if(finishDownload(job,name)&&tab==='Library'&&!detail)render(scrollY);
   }else if(state==='running'||state==='pausing'){
     downloadWatch=setTimeout(()=>watchDownload(),2000);
+  }else if(state==='expired'&&prefs.refreshLinks&&!job.refreshTried){
+    refreshDownload(job,true);
   }else if(state==='interrupted'&&recover&&prefs.recoverDownloads&&
            !authorizingDownload&&!recoveryPrompts.has(job.id)){
     recoveryPrompts.add(job.id);
@@ -277,7 +366,7 @@ function watchDownload(recover=false){
   }
 }
 document.addEventListener('visibilitychange',()=>watchDownload(true));
-async function downloadVideo(url,m,v,job=null){
+async function downloadVideo(url,m,v,job=null,provider=null){
   if(authorizingDownload)return;
   if(choosing||privateMode||viewer.kid)return;
   const head=read('pendingDownload',null);
@@ -287,7 +376,7 @@ async function downloadVideo(url,m,v,job=null){
     const id=bridge.downloadId(),sealed=bridge.seal(viewer.id+':download:'+id,url);
     if(!sealed)return inform('Could not save download details');
     const episode=v?{season:v.season,episode:v.episode,title:v.title||v.name}:null;
-    list.push({id,sealed,m:compact(m),v:episode});
+    list.push({id,sealed,m:compact(m),v:episode,provider});
     if(write('pendingDownload',{...head,waiting:list}))inform('Queued in Library');
     return;
   }
@@ -302,18 +391,22 @@ async function downloadVideo(url,m,v,job=null){
     if(!job){
       const id=bridge.downloadId(),sealed=bridge.seal(profile+':download:'+id,url);
       const episode=v?{season:v.season,episode:v.episode,title:v.title||v.name}:null;
-      job={id,sealed,m:compact(m),v:episode};
+      job={id,sealed,m:compact(m),v:episode,provider};
       if(!sealed||!write('pendingDownload',job)){
         bridge.release(token);return inform('Could not save download details');
       }
     }
-    const budget=prefs.storageGiB?Math.max(0,prefs.storageGiB*1073741824-downloadBytes()):-1;
-    if(!bridge.startTransfer(job.id,token,budget))return inform('Download unavailable. Retry in Library.');
-    inform('Downloading · manage in Library');
-    if(tab==='Library'&&!detail)render(scrollY);
-    watchDownload();
+    startDownload(job,token);
   }catch{inform('Could not start download')}
   finally{authorizingDownload=false}
+}
+function startDownload(job,token){
+  const limit=storageLimit();
+  const budget=limit?Math.max(0,limit-downloadBytes()):-1;
+  if(!bridge.startTransfer(job.id,token,budget))return inform('Download unavailable. Retry in Library.');
+  inform('Downloading · manage in Library');
+  if(tab==='Library'&&!detail)render(scrollY);
+  watchDownload();
 }
 function pendingDownload(){
   const job=read('pendingDownload',null);
@@ -338,14 +431,16 @@ function pendingDownload(){
       state==='pausing'?'Pausing…':state==='paused'?'Download paused':
       state==='limit'?'Download exceeds your profile limit. Change it in Settings or remove a video.':
       state==='storage'?'Not enough device storage. Free space before retrying.':
-      state==='expired'?'Link unavailable. Cancel and choose a fresh source for this title.':
+      state==='expired'?(renewableProvider(job)?'Link expired. Ask the original provider for a replacement.':'Link unavailable. Cancel and choose a fresh source.'):
       state==='failed'?'Download failed':'Download interrupted';
     if(last!==state){
       controls.replaceChildren();
       if(state==='running')controls.append(btn('Pause download',()=>{bridge.pauseTransfer(job.id);refresh()}));
       else if(state!=='pausing'){
-        controls.append(btn(state==='failed'?'Retry download':'Resume download',
-          ()=>resumeDownload(job),'primary'),btn('Cancel download',()=>{
+        if(state==='expired'&&renewableProvider(job)){
+          controls.append(btn('Refresh link',()=>refreshDownload(job),'primary'));
+        }else controls.append(btn(state==='failed'?'Retry download':'Resume download',()=>resumeDownload(job),'primary'));
+        controls.append(btn('Cancel download',()=>{
           if(!bridge.discardTransfer(job.id))return inform('Cannot discard download');
           if(advanceDownload(job))render(scrollY);
         }));
@@ -676,7 +771,7 @@ function sourcePanel(list,m,v,providers){
           if(s.label&&s.label!==s.title)b.append(el('span',s.label));
           if(s.type===3)b.append(el('span','Open provider ↗'));
           card.append(b);
-          if(s.type===2&&!s.adaptive&&bridge.startTransfer&&!privateMode)card.append(btn('Download',()=>downloadVideo(s.href.href,m,v),'downloadSource'));
+          if(s.type===2&&!s.adaptive&&bridge.startTransfer&&!privateMode)card.append(btn('Download',()=>downloadVideo(s.href.href,m,v,null,g.provider.sealed),'downloadSource'));
           fragment.append(card);
         }
         offset+=20;
@@ -701,7 +796,7 @@ function sourcePanel(list,m,v,providers){
     }
   }
   for(const provider of providers){
-    const rows=el('div'),g={rows};groups.push(g);
+    const rows=el('div'),g={rows,provider};groups.push(g);
     const load=btn(provider.name,async()=>{
       load.disabled=true;g.items=null;draw();rows.replaceChildren(el('div','','loading'));
       try{

@@ -1,5 +1,10 @@
 # Android release history
 
+## 0.5.2 (unreleased)
+
+- Enter a custom download budget per profile in MiB or GiB. See remaining space and remove the limit at any time.
+- Refresh expired direct links in place, manually or once automatically with opt-in.
+
 ## 0.5.1 (unreleased)
 
 - Queue direct downloads, move an item up next and remove waiting items.

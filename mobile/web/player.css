@@ -143,6 +143,12 @@ body.watching [role=status]{z-index:20}
 .skip{position:absolute;right:12px;bottom:130px}
 .skip[hidden],.mini .skip,.pip .skip{display:none}
 .drawer{bottom:0;right:0;width:min(100%,440px);background:#221e2f;max-height:92%;overflow:auto;padding:16px;border-radius:18px 18px 0 0;z-index:2}
+.storageLimit{display:grid;gap:10px;margin:18px 0;min-width:0}
+.storageLimit :is(h3,p,.row){margin:0}
+.storageLimit [aria-live]:empty{display:none}
+.storageLimit input,.storageLimit progress{width:100%;min-width:0}
+.storageLimit progress{accent-color:var(--accent)}
+.storageLimit input[aria-invalid=true]{outline:2px solid #ff958f}
 .downloadControls{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
 .downloadList button{max-width:100%;overflow-wrap:anywhere}
 .drawer .row{margin-top:10px}

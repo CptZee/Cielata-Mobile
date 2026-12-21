@@ -1,4 +1,4 @@
-# Cielata Android 0.5.1
+# Cielata Android 0.5.2
 
 ## Native adaptive playback
 
@@ -33,9 +33,12 @@ runs at a time. Completing or cancelling the active item advances the queue.
 A failed or paused item holds its place. The owning profile must be visible to
 start the next transfer and confirm host access. Queued links are encrypted.
 
-Settings > Download limit sets a profile budget for completed files and the
-prospective size of the next file. It is checked when starting or resuming.
-Lowering it never removes files. A separate device reserve keeps 256 MiB free.
+In Settings > Download limit, enter a positive amount, choose MiB or GiB and
+tap Save limit. For example, enter 750 MiB or 3.5 GiB. Both comma and period
+decimal separators work. Existing limits carry over. Remove limit clears the
+profile budget. Each new or resumed transfer checks completed files plus the
+full size of the incoming video. Lowering the limit preserves existing files
+and active transfers. A separate device reserve keeps 256 MiB free.
 
 A foreground service keeps
 working after you leave the screen. Open Library to check progress or pause.
@@ -46,7 +49,15 @@ host approval on return to the owning profile after Android ends the process.
 The setting defaults to off. Declined requests, manual pauses and failed
 downloads require Resume or Retry in Library. Download recovery does not restore host approval.
 A strong ETag and matching byte range allow resuming. A full server
-response restarts from zero. For expired links cancel and choose a fresh source.
+response restarts from zero.
+
+For new direct downloads whose links expire, choose Refresh link in Library.
+Settings > Refresh expired download links allows one automatic attempt per
+download while the profile is active. This is off by default. Only the original
+enabled provider can supply the replacement, and exactly one direct source
+must match the original HTTPS host and path with a changed query. Existing
+host approvals still apply. Older jobs and ambiguous matches may require
+cancelling the download and choosing a fresh source.
 Completed files are registered when the owning adult profile is active, even outside Library.
 
 ## Stable updates
