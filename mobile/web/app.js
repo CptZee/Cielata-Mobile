@@ -131,7 +131,7 @@ function showTitle(m){
     const next=has()?saved.filter(v=>v.id!==m.id):[compact(m),...saved];
     try{localStorage.setItem(key('library'),JSON.stringify(next))}
     catch{inform('Unable to save on this device');return}
-    saved=next;update();refreshRating();inform(has()?'Saved to library':'Removed from library');
+    saved=next;queueLibrary();update();refreshRating();inform(has()?'Saved to library':'Removed from library');
   },'primary');
   function has(){return saved.some(v=>v.id===m.id)}
   function update(){toggle.textContent=has()?'Remove from library':'+ Save';}
@@ -230,4 +230,4 @@ if(account){
   document.querySelector('header').append(more);
 }
 const avatar=btn('',switchProfiles);avatar.id='viewer';avatar.setAttribute('aria-label','Switch profile');document.querySelector('header').append(avatar);
-applyPrefs();render();watchDownload(true);
+applyPrefs();restorePersistent();render();watchDownload(true);

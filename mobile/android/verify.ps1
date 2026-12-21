@@ -5,7 +5,7 @@ Push-Location $root
 try {
     & "$PSScriptRoot/build.ps1" -Sdk $Sdk -Jdk $Jdk
     $apk="$root/target/mobile/Cielata-Android-test.apk"
-    $files=& "$Sdk/build-tools/32.0.0/aapt.exe" list $apk
+    $files=& "$Sdk/build-tools/36.0.0/aapt.exe" list $apk
     if($LASTEXITCODE -or ($files -match '(\.jks|\.pem|\.p12|\.keystore|\.env)$')){throw 'APK packaging failed'}
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip=[IO.Compression.ZipFile]::OpenRead($apk)
@@ -52,5 +52,7 @@ try {
     }
     $hash=(Get-FileHash $apk -Algorithm SHA256).Hash
     "$hash  Cielata-Android-test.apk" | Set-Content target/mobile/SHA256SUMS.txt -Encoding ascii
+    $bundle="$root/target/android/outputs/bundle/release/Cielata-release.aab"
+    (Get-FileHash $bundle).Hash | Set-Content target/mobile/bundle.sha256 -Encoding ascii
     Write-Output $hash
 }finally{Pop-Location}

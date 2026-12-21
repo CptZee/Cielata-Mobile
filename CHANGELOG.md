@@ -1,0 +1,24 @@
+# Android release history
+
+## 0.5.0
+
+- Play same-host HLS and DASH with Media3. Choose Auto or a supported resolution.
+- Opt into encrypted library sync that can run after process termination.
+- Build Android APK and App Bundle outputs with Gradle. Sign outside CI.
+- First production certificate. See the migration warning in README.md.
+
+## 0.4.6 preview
+
+Recover interrupted transfers after fresh host approval. Register completed downloads outside Library.
+
+## 0.4.5
+
+Background downloads, range recovery, optional session sync and direct-file quality fallback.
+
+## 0.4.4
+
+Search and sort offline episodes.
+
+## 0.4.3 preview
+
+Rename and sort bookmarks. Added Android CI and automated review.

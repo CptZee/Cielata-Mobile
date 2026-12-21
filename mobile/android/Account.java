@@ -16,7 +16,7 @@ import org.json.JSONObject;
 final class Account {
     private static final String ORIGIN="https://ep-ancient-salad-bi5rbwtl.neonauth.c-5.ap-southeast-1.aws.neon.tech";
     private static final String AUTH=ORIGIN+"/neondb/auth/";
-    private static final String API="https://br-little-recipe-bi34ixv0-library.compute.c-5.ap-southeast-1.aws.neon.tech/";
+    static final String API="https://br-little-recipe-bi34ixv0-library.compute.c-5.ap-southeast-1.aws.neon.tech/";
     private static final String COOKIE="__Secure-neon-auth.session_token=";
     private final Activity activity;
     private final WebView view;
@@ -83,7 +83,7 @@ final class Account {
             password.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
             form.addView(email);form.addView(password);
             new AlertDialog.Builder(activity).setTitle(create?"Create a Cielata account":"Sign in to Cielata")
-                .setMessage("Optional. Your email and password go to Cielata’s Neon Auth service. Your session ends on profile switch or app restart. Library sharing is separate.")
+                .setMessage("Optional. Your email and password go to Cielata’s Neon Auth service. Your session ends on profile switch or restart unless you separately enable background sync for restarts.")
                 .setView(form).setNegativeButton("Cancel",(d,w)->reply(id,generation,0,""))
                 .setOnCancelListener(d->reply(id,generation,0,""))
                 .setPositiveButton(create?"Create":"Sign in",(d,w)->{
@@ -97,10 +97,30 @@ final class Account {
         });
     }
     @JavascriptInterface public synchronized void logout(){
+        LibraryWorker.disable(activity);
         String old=token;token=null;int generation=++epoch;
         if(old!=null)jobs.execute(()->execute(-1,generation,"sign-out","{}",old));
     }
-    void destroy(){logout();jobs.shutdown();}
+    @JavascriptInterface public synchronized boolean persist(String profile,String snapshot,boolean wifi){
+        return token!=null&&LibraryWorker.enable(activity,profile,token,snapshot,wifi);
+    }
+    @JavascriptInterface public synchronized boolean restore(String profile){
+        String saved=LibraryWorker.session(activity,profile);
+        if(saved==null&&LibraryWorker.enabled(activity))LibraryWorker.disable(activity);
+        if(saved==null)return false;
+        token=saved;return true;
+    }
+    @JavascriptInterface public String syncedLibrary(String profile){return LibraryWorker.result(activity,profile);}
+    @JavascriptInterface public void disableSync(){LibraryWorker.disable(activity);}
+    @JavascriptInterface public String syncStatus(String profile){return LibraryWorker.status(activity,profile);}
+    @JavascriptInterface public boolean queue(String profile,String snapshot,boolean now){
+        return LibraryWorker.queue(activity,profile,snapshot,now);
+    }
+    void destroy(){
+        if(!LibraryWorker.enabled(activity))logout();
+        else {epoch++;token=null;}
+        jobs.shutdown();
+    }
     @JavascriptInterface public void call(int id,String path,String data){
         int generation=epoch;
         String session=token;

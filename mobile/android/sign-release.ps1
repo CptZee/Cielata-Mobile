@@ -19,7 +19,7 @@ $hash=(Get-FileHash -LiteralPath $inputApk).Hash
 if((Get-Content "$out/SHA256SUMS.txt" -Raw).Trim() -ne "$hash  Cielata-Android-test.apk"){
     throw 'Run verify.ps1 before signing.'
 }
-$signer="$Sdk/build-tools/32.0.0/lib/apksigner.jar"
+$signer="$Sdk/build-tools/36.0.0/lib/apksigner.jar"
 function Get-ApkCertificate([string]$File){
     $details=& "$Jdk/bin/java.exe" -jar $signer verify --print-certs $File
     if($LASTEXITCODE){throw 'APK verification failed.'}
@@ -36,4 +36,15 @@ if((Get-ApkCertificate $candidate) -ne $Certificate){throw 'Unexpected release s
 $apk=Join-Path $folder.FullName 'Cielata-Android.apk'
 Move-Item -LiteralPath $candidate -Destination $apk
 "$((Get-FileHash -LiteralPath $apk).Hash)  Cielata-Android.apk" | Set-Content (Join-Path $folder.FullName 'SHA256SUMS.txt') -Encoding ascii
+$bundle="$root/target/android/outputs/bundle/release/Cielata-release.aab"
+if((Get-FileHash $bundle).Hash -ne (Get-Content "$out/bundle.sha256" -Raw).Trim()){throw 'Bundle changed after verification.'}
+$aab=Join-Path $folder.FullName 'Cielata-Android.aab'
+& "$Jdk/bin/jarsigner.exe" -keystore $key -storepass:env CIELATA_STORE_PASS -keypass:env CIELATA_KEY_PASS -signedjar $aab $bundle $Alias
+if($LASTEXITCODE){throw 'Bundle signing failed.'}
+& "$Jdk/bin/jarsigner.exe" -verify -keystore $key -storepass:env CIELATA_STORE_PASS $aab $Alias
+if($LASTEXITCODE){throw 'Bundle verification failed.'}
+$public=& "$Jdk/bin/keytool.exe" "-J-Duser.language=en" -printcert -jarfile $aab
+if($LASTEXITCODE -or !(($public -join '').Replace(':','').Contains($Certificate.ToUpperInvariant()))){throw 'Bundle signer mismatch.'}
+"$((Get-FileHash -LiteralPath $aab).Hash)  Cielata-Android.aab" | Set-Content (Join-Path $folder.FullName 'BUNDLE-SHA256.txt') -Encoding ascii
+$Certificate.ToUpperInvariant() | Set-Content (Join-Path $folder.FullName 'SHA256-CERT.txt') -Encoding ascii
 Write-Output $apk

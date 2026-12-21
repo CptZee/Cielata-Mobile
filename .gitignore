@@ -1,4 +1,7 @@
 /target/
+/.gradle/
+/local.properties
+*.aab
 /.tools/
 *.jks
 *.keystore

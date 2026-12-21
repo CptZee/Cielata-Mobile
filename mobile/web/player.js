@@ -1,5 +1,26 @@
 'use strict';
-let playing=null;
+let playing=null,adaptiveSession=null,adaptiveId=0;
+function startAdaptive(m,v,token,sourceKey){
+  stopVideo();cancelTorrent();
+  const previous=historyMap[identify(m,v)];
+  const start=previous&&!previous.done?Math.floor(previous.at*1000):0;
+  adaptiveSession={id:++adaptiveId,m,v,profile:viewer.id,sourceKey,hidden:privateMode};
+  window.CielataAdaptive.open(adaptiveId,token,start,!!prefs.saver,prefs.audio||'en');
+}
+window.adaptiveProgress=(id,at,length,closed,error)=>{
+  const s=adaptiveSession;
+  if(!s||id!==s.id)return;
+  if(closed)adaptiveSession=null;
+  if(choosing||viewer.id!==s.profile)return;
+  if(!s.hidden&&!privateMode&&at>0&&length>0){
+    remember(s.m,s.v,at/1000,length/1000,at>=length*.95);
+    if(s.sourceKey){
+      const last=read('lastSources',{});last[identify(s.m,s.v)]=s.sourceKey;
+      write('lastSources',last);s.sourceKey=null;
+    }
+  }
+  if(error)inform('Adaptive playback unavailable. Try another source on the approved host.');
+};
 const clock=t=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t)%60].map(n=>String(n).padStart(2,'0')).join(':');
 function chooseFile(accept,done){
   if(choosing||viewer.kid)return;

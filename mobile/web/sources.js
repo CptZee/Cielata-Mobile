@@ -438,14 +438,16 @@ function sourceCandidate(r,name){
   };
   const direct=url(r.url),external=url(r.externalUrl);
   let type,href,hash;
-  if(direct&&!r.behaviorHints?.proxyHeaders&&!/\.(m3u8|mpd|torrent)$/i.test(direct.pathname)){
+  const adaptive=!!direct&&/\.(m3u8|mpd)$/i.test(direct.pathname);
+  if(direct&&!r.behaviorHints?.proxyHeaders&&!/\.torrent$/i.test(direct.pathname)&&
+     (!adaptive||window.CielataAdaptive)){
     type=2;href=direct;
   }else if(torrents&&direct&&!r.behaviorHints?.proxyHeaders&&/\.torrent$/i.test(direct.pathname)){type=1;href=direct}
   else if(torrents&&(hash=torrentHash(r.infoHash||r.url||r.externalUrl)))type=1;
   else if(external&&bridge.external){type=3;href=external}
   else return;
   const index=Number.isInteger(r.fileIdx)?r.fileIdx:null;
-  return {...sourceMetadata(r,name,type),hash,href,index,
+  return {...sourceMetadata(r,name,type),hash,href,index,adaptive,
     title:String(r.title||r.description||r.behaviorHints?.filename||r.name||transports[type]).slice(0,320),
     label:String(r.name||'').slice(0,90)};
 }
@@ -455,9 +457,9 @@ async function sourceFingerprint(s){
   return Array.from(new Uint8Array(digest).slice(0,16),n=>n.toString(16).padStart(2,'0')).join('');
 }
 function lowerVariants(best,items){
-  if(best.type!==2||best.quality>=4)return [];
+  if(best.type!==2||best.adaptive||best.quality>=4)return [];
   const label=s=>s.summary.replace(/\b(2160p?|4k|1080p?|720p?|480p?|360p?|576p?|sd|uhd|fhd)\b/g,'').replace(/\s+/g,' ').trim();
-  return items.filter(s=>s.type===2&&s.href.origin===best.href.origin&&s.href.href!==best.href.href&&
+  return items.filter(s=>s.type===2&&!s.adaptive&&s.href.origin===best.href.origin&&s.href.href!==best.href.href&&
     s.quality>best.quality&&s.quality<=4&&label(s)===label(best))
     .sort((a,b)=>a.quality-b.quality).filter((s,i,all)=>!i||s.quality!==all[i-1].quality);
 }
@@ -572,7 +574,10 @@ function sourcePanel(list,m,v,providers){
     try{
       const token=await authorize(s.href.href,true);
       if(!b.isConnected||!sourceMatches(s,f,prefs.saver)){bridge.release(token);return}
-      playFile(null,m,v,token,null,s.key,variants);
+      if(s.adaptive){
+        if(room){bridge.release(token);return inform('Choose a direct source for watch parties')}
+        startAdaptive(m,v,token,s.key);
+      }else playFile(null,m,v,token,null,s.key,variants);
     }catch{inform('Playback host not approved')}
     finally{b.disabled=false}
   }
@@ -595,7 +600,7 @@ function sourcePanel(list,m,v,providers){
         const fragment=document.createDocumentFragment();
         for(const s of matches.slice(offset,offset+20)){
           const card=el('article','','streamCard'),b=btn('',()=>play(s,b));
-          const meta=[transports[s.type],s.quality!==5&&qualities[s.quality],s.peers!==null&&s.peers+' seeders',
+          const meta=[s.adaptive?(/\.mpd$/i.test(s.href.pathname)?'DASH':'HLS'):transports[s.type],s.quality!==5&&qualities[s.quality],s.peers!==null&&s.peers+' seeders',
             s.size!==null&&s.size.toFixed(2)+' GB',s.href?.host].filter(Boolean);
           if(last&&last===s.key)b.append(el('small','Last used'));
           if(s.peers>=10&&s.peers===g.popular)b.append(el('small','Popular','popular'));
@@ -603,7 +608,7 @@ function sourcePanel(list,m,v,providers){
           if(s.label&&s.label!==s.title)b.append(el('span',s.label));
           if(s.type===3)b.append(el('span','Open provider ↗'));
           card.append(b);
-          if(s.type===2&&bridge.startTransfer&&!privateMode)card.append(btn('Download',()=>downloadVideo(s.href.href,m,v),'downloadSource'));
+          if(s.type===2&&!s.adaptive&&bridge.startTransfer&&!privateMode)card.append(btn('Download',()=>downloadVideo(s.href.href,m,v),'downloadSource'));
           fragment.append(card);
         }
         offset+=20;

@@ -18,6 +18,8 @@ public final class MainActivity extends Activity {
     private boolean playing;
     private String export;
     private Account account;
+    private AdaptivePlayer adaptive;
+    void nativePip(){new Playback().pictureInPicture();}
     private Providers providers;
     private Torrents torrents;
     private final class Playback {
@@ -43,7 +45,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void pictureInPicture() {
             runOnUiThread(() -> {
                 boolean entered = false;
-                if (playing && getPackageManager().hasSystemFeature("android.software.picture_in_picture")) {
+                if ((playing||adaptive.active()) && getPackageManager().hasSystemFeature("android.software.picture_in_picture")) {
                     try {
                         entered = enterPictureInPictureMode(new PictureInPictureParams.Builder()
                             .setAspectRatio(new Rational(16,9)).build());
@@ -55,10 +57,12 @@ public final class MainActivity extends Activity {
     }
     @Override public void onPictureInPictureModeChanged(boolean active, Configuration config) {
         super.onPictureInPictureModeChanged(active,config);
+        adaptive.pip(active);
         browser.evaluateJavascript("window.pipChanged("+active+")",null);
     }
     @Override protected void onStop() {
         if (!isInPictureInPictureMode()) browser.evaluateJavascript("window.pauseVideo()",null);
+        if(!isInPictureInPictureMode())adaptive.pause();
         super.onStop();
     }
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -99,6 +103,8 @@ public final class MainActivity extends Activity {
         account=new Account(this,browser);
         browser.addJavascriptInterface(account,"CielataAccount");
         providers=new Providers(this,browser);
+        adaptive=new AdaptivePlayer(this,browser,providers);
+        browser.addJavascriptInterface(adaptive,"CielataAdaptive");
         torrents=new Torrents(this,browser);
         browser.addJavascriptInterface(torrents,"CielataTorrents");
         browser.addJavascriptInterface(providers,"CielataProviders");
@@ -148,16 +154,24 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(browser);
+        if(android.os.Build.VERSION.SDK_INT>=30)((View)browser.getParent()).setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|
+                android.view.WindowInsets.Type.displayCutout());
+            v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+            return insets;
+        });
         browser.loadUrl(ROOT+"index.html");
     }
 
     @Override public void onBackPressed() {
+        if(adaptive.active()){adaptive.close(false);return;}
         browser.evaluateJavascript("Boolean(window.goBack && window.goBack())", result -> {
             if (!"true".equals(result)) finish();
         });
     }
     @Override protected void onDestroy() {
         if (pendingFile != null) pendingFile.onReceiveValue(null);
+        adaptive.close(false);
         torrents.destroy();
         // User-started transfers belong to DownloadService.
         account.destroy();

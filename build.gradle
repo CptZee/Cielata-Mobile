@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' version '9.0.1' }
+
+layout.buildDirectory = file('target/android')
+def stage = providers.gradleProperty('stage').getOrElse('target/mobile/stage')
+android {
+    namespace = 'app.cielata.mobile'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'app.cielata.mobile'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 12
+        versionName = '0.5.0'
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildTypes.debug.applicationIdSuffix = '.qa'
+    sourceSets.debug.manifest.srcFile 'mobile/instrumentation/offline.xml'
+    sourceSets.androidTest {
+        java.srcDirs = ['mobile/instrumentation']
+        assets.srcDirs = ['target/stream-tests']
+    }
+    sourceSets.main {
+        manifest.srcFile 'mobile/android/AndroidManifest.xml'
+        java.srcDirs = ['mobile/android']
+        assets.srcDirs = ["$stage/assets"]
+        res.srcDirs = ["$stage/res"]
+        jniLibs.srcDirs = ["$stage/lib"]
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    packaging.jniLibs.keepDebugSymbols += ['**/libtorrent4j.so']
+}
+dependencies {
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    implementation files('target/mobile/torrent/libtorrent4j.jar')
+    for (module in ['exoplayer', 'exoplayer-hls', 'exoplayer-dash', 'ui']) {
+        implementation "androidx.media3:media3-$module:1.6.1"
+    }
+    implementation 'androidx.media3:media3-datasource-okhttp:1.6.1'
+    implementation 'androidx.work:work-runtime:2.10.1'
+}

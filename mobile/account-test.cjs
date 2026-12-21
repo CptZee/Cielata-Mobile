@@ -22,6 +22,11 @@ const base='https://app.cielata.invalid/';
   await page.addInitScript(()=>{
     window.log=[];
     window.CielataAccount={
+      persist(profile,data,wifi){localStorage.worker=JSON.stringify({profile,data,wifi});return true},
+      restore(profile){return JSON.parse(localStorage.worker||'{}').profile===profile},
+      syncStatus(){return localStorage.worker?'0:true:queued':''},
+      queue(profile,data,now){window.queued={profile,data,now};return true},
+      disableSync(){localStorage.removeItem('worker')},
       login(id){serviceReply(id,200,'{}')},logout(){},
       call(id,path,body){
         const data=body?JSON.parse(body):{};
@@ -78,7 +83,14 @@ const base='https://app.cielata.invalid/';
   assert.match(link,/^cielata:\/\/online\/[0-9a-f]{32}$/);
   await click('End party');await page.getByLabel('Invite link').fill(link);
   await click('Join party');await click('Leave party');
-  await click('Settings');await click('Sign out');
+  await click('Settings');await click('Background sync');await click('Cancel');
+  assert.equal(await page.evaluate(()=>localStorage.worker),undefined);
+  await click('Background sync');await click('Allow background sync');
+  await page.reload();await click('Settings');await click('Sync now');
+  assert.ok(await page.evaluate(()=>queued.now&&JSON.parse(queued.data).saved.includes('tt234')));
+  await click('Stop background sync');
+  assert.equal(await page.evaluate(()=>localStorage.worker),undefined);
+  await click('Sign out');
   await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('Mock sign-in, manual sync, ratings, reviews, hosting and joining passed');

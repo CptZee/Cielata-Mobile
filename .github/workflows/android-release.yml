@@ -1,0 +1,31 @@
+name: Android release verification
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the published APK and production certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p Cielata-Android.apk -p SHA256SUMS.txt
+          expected=$(sha256sum Cielata-Android.apk | cut -d ' ' -f 1)
+          grep -ix "$expected  Cielata-Android\.apk" SHA256SUMS.txt
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs Cielata-Android.apk > signer.txt
+          grep -ix 'Signer #1 certificate SHA-256 digest: 8C6558D18CD5152A80832E8650127559693BCDF81806B1FA348C47A519EBB86D' signer.txt
+          test "$(grep -c 'certificate SHA-256 digest:' signer.txt)" = 1
+          "$tools/aapt" dump badging Cielata-Android.apk > package.txt
+          grep -F "package: name='app.cielata.mobile'" package.txt | grep -F "versionName='${TAG#v}'"

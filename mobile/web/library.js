@@ -18,12 +18,12 @@ function remember(m,v,at,length,done=false){
   if(privateMode)return;
   const id=identify(m,v);
   historyMap[id]={m:compact(m),season:v?.season,episode:v?.episode,at,length,done,time:Date.now()};
-  write('history',historyMap);
+  if(write('history',historyMap))queueLibrary();
 }
 function toggleWatch(m,v,update){
   const id=identify(m,v);
   const b=btn(historyMap[id]?.done?'✓ Watched':'Mark watched',()=>{
-    if(historyMap[id]?.done){delete historyMap[id];write('history',historyMap)}
+    if(historyMap[id]?.done){delete historyMap[id];write('history',historyMap);queueLibrary()}
     else remember(m,v,0,0,true);
     update();
   });
@@ -71,7 +71,7 @@ function selectViewer(p){
   stopVideo();stopAutoSync();bridge?.reset();viewer=p;privateMode=false;choosing=false;
   historyMap=read('history',{});prefs=read('preferences',{});marks=read('marks',{});
   enabled=localStorage.getItem(key('catalog'))==='on';saved=read('library',[]);
-  query='';mode='All';filters={};tab='Home';detail=null;cache.clear();applyPrefs();render();watchDownload(true);
+  query='';mode='All';filters={};tab='Home';detail=null;cache.clear();applyPrefs();restorePersistent();render();watchDownload(true);
 }
 function picker(){
   main.append(el('h1','Who’s watching?'));
@@ -112,7 +112,7 @@ function settings(){
   panel.append(faces,option('Private session',{privateMode},'privateMode',()=>{leaveRoom();stopVideo();
     const job=read('pendingDownload',null);
     if(job)bridge?.pauseTransfer?.(job.id);
-    stopAutoSync();privateMode=!privateMode;render()}),
+    stopAutoSync();disablePersistent();privateMode=!privateMode;render()}),
     el('p','Private sessions pause history and recent searches. Catalog requests still reach the provider.'));
   main.append(panel);
   household();
@@ -150,7 +150,7 @@ function libraryPage(){
     main.append(btn('Clear watch history',()=>{
       const ask=el('section','','panel');
       ask.append(el('p','Clear progress and watched marks for '+viewer.name+'?'),
-        btn('Cancel',()=>ask.remove()),btn('Clear history',()=>{stopVideo();historyMap={};write('history',{});localStorage.removeItem(key('lastSources'));render()},'primary'));
+        btn('Cancel',()=>ask.remove()),btn('Clear history',()=>{stopVideo();historyMap={};write('history',{});queueLibrary();localStorage.removeItem(key('lastSources'));render()},'primary'));
       main.append(ask);ask.scrollIntoView();
     }));
   }

@@ -73,6 +73,22 @@ const base='https://app.cielata.invalid/';
       await page.getByText('Agree and continue',{exact:true}).click();
       await page.waitForSelector('#viewer');
   const click=name=>page.getByRole('button',{name,exact:true}).click();
+  await page.evaluate(()=>{
+    window.CielataAdaptive={open(...args){window.nativeArgs=args}};
+  });
+  assert.deepEqual(await page.evaluate(()=>{
+    const m={id:'tt919191',type:'movie',name:'Adaptive fixture'};
+    const candidates=['stream.m3u8?token=fixture','stream.mpd'].map(path=>
+      sourceCandidate({url:'https://same.example/'+path},'Fixture').adaptive);
+    startAdaptive(m,null,'video-test','fingerprint');
+    adaptiveProgress(nativeArgs[0],13000,60000,true,false);
+    startAdaptive(m,null,'video-test','fingerprint');
+    const start=nativeArgs[2];
+    adaptiveProgress(nativeArgs[0],0,0,true,false);
+    delete historyMap[m.id];write('history',historyMap);
+    localStorage.removeItem('lastSources');
+    return [...candidates,start];
+  }),[true,true,13000]);
   assert.deepEqual(await page.evaluate(()=>{
     const item=(title,host='video.example')=>sourceCandidate({title,url:'https://'+host+'/'+title},'Fixture');
     const top=item('Movie English 1080p');

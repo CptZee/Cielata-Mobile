@@ -61,9 +61,10 @@ check out or execute PR code in that workflow.
 
 Run mobile/android/verify.ps1 as described in docs/TECH_STACK.md. Report any
 skipped device tests. Keep iOS manual. Use main for tagged versions and preview
-for testing. Match the manifest version, increment versionCode for updates,
+for testing. Set versionName in build.gradle, increment versionCode for updates,
 and publish only the verified APK and SHA256SUMS.txt. Keep the local signing
-key for upgrades. Mark development builds as prereleases.
+key for upgrades. Mark development builds as prereleases. Follow ANDROID-RELEASE.md
+for production signing. Never load the production key in CI or a test build.
 
 ## Hand off
 

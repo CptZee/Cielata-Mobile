@@ -25,7 +25,7 @@ final class Providers {
     Providers(Activity activity, WebView view) {this.activity=activity;this.view=view;}
 
     // Only encrypted configuration lives in localStorage. Host grants are never persisted.
-    private SecretKey key() throws Exception {
+    private static synchronized SecretKey key() throws Exception {
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         String alias="cielata-manifests";
@@ -36,8 +36,11 @@ final class Providers {
         return generator.generateKey();
     }
     @JavascriptInterface public String seal(String profile,String input) {
+        if(profile.startsWith("worker:")||input.length()>8192)return "";
+        return encrypt(profile,input);
+    }
+    static String encrypt(String profile,String input) {
         try {
-            if(input.length()>4096)return "";
             Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE,key());
             cipher.updateAAD(profile.getBytes(StandardCharsets.UTF_8));
@@ -46,6 +49,10 @@ final class Providers {
         } catch(Exception e){return "";}
     }
     @JavascriptInterface public String open(String profile,String value) {
+        if(profile.startsWith("worker:"))return "";
+        return decrypt(profile,value);
+    }
+    static String decrypt(String profile,String value) {
         try {
             String[] parts=value.split("[.]");
             Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
@@ -113,6 +120,9 @@ final class Providers {
     }
     @JavascriptInterface public boolean removeVideo(String file){
         File video=videoFile(file);return !video.exists()||video.delete();
+    }
+    URL takeMedia(String token){
+        return token!=null&&token.startsWith("video-")?grants.remove(token):null;
     }
     @JavascriptInterface public String downloadId(){return UUID.randomUUID().toString();}
     @JavascriptInterface public boolean startTransfer(String id,String token){

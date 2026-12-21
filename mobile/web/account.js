@@ -15,7 +15,7 @@ function service(path,data){
         try{resolve(JSON.parse(text))}catch{reject(Error('Invalid response'))}
         return;
       }
-      if(code===401){authenticated=false;stopAutoSync()}
+      if(code===401){authenticated=false;stopAutoSync();disablePersistent()}
       reject(Error(({0:'',401:'Sign in again or check your credentials.',409:'Conflicting change. Refresh before trying again.',429:'Please wait a moment and try again.',400:'Check the details you entered.'})[code]??'Could not confirm the request. Refresh before trying again.'));
     });
     if(path==='news')account.news(id,data.variety,data.tv);
@@ -23,6 +23,68 @@ function service(path,data){
     else account.call(id,path,data===undefined?'':JSON.stringify(data));
   });
 }
+let persistentSync=false,lastImport=0;
+function disablePersistent(){
+  if(persistentSync)account.disableSync();
+  persistentSync=false;lastImport=0;
+}
+function restorePersistent(){
+  if(!account?.restore||choosing||privateMode)return;
+  if(viewer.kid){account.disableSync();return}
+  persistentSync=account.restore(viewer.id);
+  if(persistentSync){authenticated=true;readWorkerResult()}
+}
+function readWorkerResult(){
+  if(!persistentSync||choosing||viewer.kid||privateMode)return;
+  const status=account.syncStatus(viewer.id);
+  if(!status){persistentSync=false;authenticated=false;return}
+  const time=Number(status.split(':')[0]);
+  if(time>lastImport){
+    const text=account.syncedLibrary(viewer.id);
+    if(text&&importSnapshot(JSON.parse(text)))lastImport=time;
+  }
+}
+function workerSnapshot(){
+  return JSON.stringify(mergeSnapshot({titles:[],saved:[],watched:[],progress:{}}));
+}
+function queueLibrary(now=false){
+  if(!persistentSync||!authenticated||choosing||viewer.kid||privateMode)return;
+  if(!account.queue(viewer.id,workerSnapshot(),now))inform('Unable to queue library sync');
+}
+function persistentControls(panel,buttons,message){
+  if(!account.persist||privateMode)return;
+  if(persistentSync){
+    const update=()=>{
+      if(!panel.isConnected||!persistentSync)return;
+      const status=account.syncStatus(viewer.id);
+      if(!status){persistentSync=false;authenticated=false;render(scrollY);return}
+      const [time,wifi,state]=status.split(':');
+      message.textContent='Background sync '+state+' · '+(wifi==='true'?'Unmetered only':'Any connection')+
+        ' · '+(Number(time)?'Last synced '+new Date(Number(time)).toLocaleString():'Waiting for first sync');
+      readWorkerResult();
+      setTimeout(update,3000);
+    };
+    buttons.append(btn('Sync now',()=>{queueLibrary(true);inform('Sync queued')}),
+      btn('Stop background sync',()=>{disablePersistent();render(scrollY)}));
+    setTimeout(update,0);return;
+  }
+  buttons.append(btn('Background sync',()=>{
+    if(panel.querySelector('section'))return;
+    const ask=el('section','','panel'),settings={wifi:true};
+    ask.append(el('h2','Keep this profile signed in?'),
+      el('p','Store an encrypted session and library on this device. Android can merge saved titles, watched history and positions after you close the app. Items removed locally may return. Private mode, profile switching or signing out stops future work.'),
+      option('Unmetered networks only',settings,'wifi',()=>{}),
+      btn('Cancel',()=>ask.remove()),btn('Allow background sync',()=>{
+        if(!ask.isConnected||!authenticated||privateMode||choosing)return;
+        if(!account.persist(viewer.id,workerSnapshot(),settings.wifi))return inform('Could not enable background sync');
+        stopAutoSync();persistentSync=true;render(scrollY);
+      },'primary'));
+    panel.append(ask);ask.scrollIntoView();
+  }));
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)queueLibrary();else readWorkerResult();
+});
 let autoSync=false,syncEpoch=0,syncBusy=false,syncTimer;
 function stopAutoSync(){
   autoSync=false;syncEpoch++;clearInterval(syncTimer);
@@ -57,7 +119,7 @@ async function syncInBackground(){
 window.addEventListener('online',syncInBackground);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)syncInBackground()});
 function signOut(){
-  stopAutoSync();
+  disablePersistent();stopAutoSync();
   leaveRoom();
   authenticated=false;
   account?.logout();
@@ -117,7 +179,8 @@ function accountPanel(){
   }else{
     buttons.append(btn('Sign out',()=>{signOut();render(scrollY)}));
     message.textContent=privateMode?'Sharing is paused in private mode.':autoSync?'Automatic sync is on for this session.':'Signed in for this session. Library sharing is manual.';
-    if(!privateMode)buttons.append(btn(autoSync?'Stop automatic sync':'Automatic sync',()=>{
+    persistentControls(panel,buttons,message);
+    if(!privateMode&&!persistentSync)buttons.append(btn(autoSync?'Stop automatic sync':'Automatic sync',()=>{
       if(autoSync){stopAutoSync();render(scrollY);return}
       if(panel.querySelector('section'))return;
       const ask=el('section','','panel');
@@ -130,7 +193,7 @@ function accountPanel(){
         },'primary'));
       panel.append(ask);ask.scrollIntoView();
     }));
-    if(!privateMode)buttons.append(btn('Merge library',()=>{
+    if(!privateMode&&!persistentSync)buttons.append(btn('Merge library',()=>{
       const confirm=el('section','','panel');
       const epoch=viewer.id;
       confirm.append(el('h2','Merge with this account?'),el('p','This exchanges saved titles, watched status, playback positions and timestamps with Cielata and other devices on this account. The latest position wins. Local files, add-ons and bookmarks stay on this device.'),

@@ -5,9 +5,12 @@ mobile/ios/project.yml before changing dependencies.
 
 | Area | Baseline and references |
 | --- | --- |
-| Android | [WebView](https://developer.android.com/reference/android/webkit/WebView), Java 11, API 26 minimum, compile and target 33, Build Tools 32.0.0, D8 8.3.37 |
+| Android | [WebView](https://developer.android.com/reference/android/webkit/WebView), Java 17 source with JDK 25, API 26 minimum, compile and target 36, Build Tools 36.0.0, Gradle 9.5.1 and AGP 9.0.1 |
 | Downloads | [Android foreground service](https://developer.android.com/develop/background-work/services/fgs/launch), dataSync, private partial files and HTTP If-Range. See VideoTransferTest.java. |
-| Signing | Build Tools 32.0.0 apksigner. Run sign-release.ps1 separately from tests. |
+| Media3 | [HLS](https://developer.android.com/media/media3/exoplayer/hls) and [DASH](https://developer.android.com/media/media3/exoplayer/dash) with ExoPlayer, UI and OkHttp data source 1.6.1. Check all hosts before fetching. |
+| Background sync | [WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) 2.10.1, Android Keystore and the revisioned Neon library endpoint. |
+| Instrumentation | AndroidX test runner 1.6.2, JUnit extension 1.2.1. QA package has no Internet permission. |
+| Signing | Build Tools 36.0.0 apksigner. Run sign-release.ps1 separately from tests. |
 | Peer media | [libtorrent4j](https://github.com/aldenml/libtorrent4j) 2.1.0-39. Verify JAR hashes and Windows test DLL against the scripts. |
 | Shared UI | Plain JS, CSS and HTML. Check [media support](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement) on device. |
 | Account | Account.java connects to [Neon Auth](https://neon.com/docs/auth/overview) and the library and metrics functions over HTTPS. Keep database credentials server-side. |
@@ -19,7 +22,7 @@ mobile/ios/project.yml before changing dependencies.
 Use Context7 for public libraries and Neon Docs for Neon. Check installed
 versions and upstream references if MCP coverage differs. Never submit project
 data or secrets. Follow the Windows CI steps locally with JAVA_HOME and
-ANDROID_HOME set and ffmpeg.exe on PATH.
+ANDROID_HOME set and ffmpeg.exe and gradle.bat on PATH. CIELATA_GRADLE can also point to gradle.bat.
 
 ~~~powershell
 npm.cmd install --prefix target/qa --no-save playwright@1.56.1
@@ -29,4 +32,6 @@ node target/qa/node_modules/playwright/cli.js install chromium --only-shell
 ~~~
 
 The verifier checks signatures, bundled assets, endpoint validation, loopback
-peer transfer and five browser suites. Follow mobile/README.md for phone checks.
+peer transfer and five browser suites. After verification run
+`./mobile/android/emulator-test.ps1 -Serial emulator-5580` with your actual test
+emulator serial. See [release procedures](../ANDROID-RELEASE.md). Follow mobile/README.md for phone checks.

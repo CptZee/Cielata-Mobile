@@ -1,0 +1,70 @@
+package app.cielata.mobile;
+
+import android.content.Context;
+import android.os.*;
+import androidx.media3.common.*;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import java.io.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import org.json.*;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class NativeTest {
+    @Test public void dash()throws Exception {play("test.mpd");}
+    @Test public void hls()throws Exception {play("master.m3u8");}
+    private void play(String manifest)throws Exception{
+        android.app.Instrumentation i=InstrumentationRegistry.getInstrumentation();
+        Context ctx=i.getTargetContext();
+        File dir=new File(ctx.getCacheDir(),"streams");dir.mkdirs();
+        for(String name:i.getContext().getAssets().list("streams")){
+            try(InputStream in=i.getContext().getAssets().open("streams/"+name);
+                OutputStream out=new FileOutputStream(new File(dir,name))){
+                byte[] buf=new byte[8192];int n;
+                while((n=in.read(buf))!=-1)out.write(buf,0,n);
+            }
+        }
+        AtomicReference<ExoPlayer> player=new AtomicReference<>();
+        CountDownLatch rendered=new CountDownLatch(1);
+        AtomicReference<String> error=new AtomicReference<>();
+        AtomicInteger variants=new AtomicInteger();
+        i.runOnMainSync(()->{
+            ExoPlayer p=new ExoPlayer.Builder(ctx).build();player.set(p);
+            p.addListener(new Player.Listener(){
+                @Override public void onPlayerError(PlaybackException e){error.set(e.getErrorCodeName());rendered.countDown();}
+                @Override public void onIsPlayingChanged(boolean playing){
+                    if(playing){
+                        for(Tracks.Group g:p.getCurrentTracks().getGroups())
+                            if(g.getType()==C.TRACK_TYPE_VIDEO)variants.addAndGet(g.length);
+                        rendered.countDown();
+                    }
+                }
+            });
+            p.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(new File(dir,manifest))));
+            p.prepare();p.play();
+        });
+        try{
+            assertTrue(rendered.await(30,TimeUnit.SECONDS));assertNull(error.get());
+            assertTrue("Expected two resolutions",variants.get()>=2);
+            Thread.sleep(1200);
+            i.runOnMainSync(()->assertTrue(player.get().getCurrentPosition()>0));
+        }finally{i.runOnMainSync(()->player.get().release());}
+    }
+    @Test public void encryptedSyncAndConflict()throws Exception{
+        Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String sealed=Providers.encrypt("worker:token:a","test-session");
+        assertEquals("test-session",Providers.decrypt("worker:token:a",sealed));
+        assertEquals("",Providers.decrypt("worker:token:b",sealed));
+        JSONObject cloud=new JSONObject("{titles:[],saved:[a],watched:[],progress:{a:{updated:5}}}");
+        JSONObject local=new JSONObject("{titles:[],saved:[a,b],watched:[b],progress:{a:{updated:1},b:{updated:9}}}");
+        LibraryMerge.merge(cloud,local);LibraryMerge.merge(cloud,local);
+        assertEquals(2,cloud.getJSONArray("saved").length());
+        assertEquals(5,cloud.getJSONObject("progress").getJSONObject("a").getLong("updated"));
+        assertEquals(9,cloud.getJSONObject("progress").getJSONObject("b").getLong("updated"));
+    }
+}

@@ -50,6 +50,9 @@ public final class DownloadService extends Service {
         records(ctx).edit().remove(id).apply();
         return true;
     }
+    @Override public void onTimeout(int startId,int type){
+        pauseActive(this);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf(startId);
+    }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         final VideoTransfer task;

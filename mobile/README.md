@@ -1,4 +1,28 @@
-# Cielata Android 0.4.6 test build
+# Cielata Android 0.5.0
+
+## Native adaptive playback
+
+Select an HTTPS .m3u8 or .mpd source. Media3 selects a rendition automatically.
+Use Quality to choose an available resolution or return to Auto. Data saver
+limits the height to 720p. Track options depend on the stream and device.
+Use PiP to leave the app during playback. Back closes the native player.
+On-demand titles save positions outside private mode. Live positions are skipped.
+
+All manifests, captions, keys and media segments must use the approved host.
+Redirects, cross-host CDNs, custom request headers, DRM licensing, watch parties
+and offline downloads are unsupported for these adaptive sources.
+
+## Background account sync
+
+Sign in under Settings, then choose Background sync. Unmetered networks are
+selected by default. Allow background sync retains the encrypted session.
+Use Sync now to request an immediate merge subject to network constraints.
+Android schedules work after changes and periodically, including after a normal
+process exit. Battery restrictions may delay it. Force-stopping the app prevents
+scheduled work until relaunch. Reopen the owning profile to import merged data.
+Sign out, switch profile, enter private mode or choose Stop background sync to
+remove saved credentials and cancel future jobs. Expired credentials require
+a new login. Local deletions do not delete cloud copies.
 
 ## Background downloads
 
@@ -9,7 +33,7 @@ transfer offers Retry. Switching profiles or entering private mode pauses the
 transfer. Enable **Settings > Recover interrupted downloads** to request fresh
 host approval on return to the owning profile after Android ends the process.
 The setting defaults to off. Declined requests, manual pauses and failed
-downloads require Resume or Retry in Library. No login or host grant is restored.
+downloads require Resume or Retry in Library. Download recovery does not restore host approval.
 A strong ETag and matching byte range allow resuming. A full server
 response restarts from zero. For expired links cancel and choose a fresh source.
 Completed files are registered when the owning adult profile is active, even outside Library.
@@ -26,7 +50,7 @@ Enable Lower Smart Play quality when buffering to try a lower direct stream
 after eight seconds without progress. Candidates must match the provider,
 origin, title after stripping quality labels and active filters. Manual choices,
 watch parties, downloads and torrents do not switch. This is a file change,
-so it may rebuffer. HLS and DASH are unsupported.
+so it may rebuffer. HLS and DASH use the separate native player.
 
 ## Production signing
 
@@ -65,11 +89,11 @@ External HTTPS offers open with confirmation outside the app. HTTPS .torrent lin
 Use Files in the player to browse a multi-video torrent. Common S01E02 and 1x02 names are grouped by season. Switching stops the current session and prompts again. The picker is disabled during watch parties. Buffer statistics optionally includes peer count and upload/download rates. New Library torrent history entries keep a local info hash and file index for resume, excluding tracker URLs. They are excluded from account sync. Private sessions skip history updates. Clear watch history to remove saved progress.
 Open Library and paste a public BitTorrent v1 magnet or hex info hash, or choose a .torrent file up to 2 MB. Enabled stream add-ons can also provide infoHash, fileIdx or magnet results. Allow each session separately. Only use media you have permission to distribute. Your IP address and torrent identifier are visible to other participants. Playback uploads pieces, including while paused, and can download the full selected file. Close or stop the player to end sharing. Temporary files are cleared on shutdown or next launch after a crash.
 
-Discovery uses DHT, ignoring embedded trackers and web seeds. Files are used for their v1 info hash only. Private torrents, tracker-only swarms and v2-only links are unsupported. MP4, M4V, WebM and MKV depend on WebView codecs. Multi-file results show up to 500 choices. One session at a time, no kids profiles. The build pins libtorrent4j 2.1.0-39 and D8 8.3.37. Initial builds require access to Maven Central and Google's Android Maven repository.
+Discovery uses DHT, ignoring embedded trackers and web seeds. Files are used for their v1 info hash only. Private torrents, tracker-only swarms and v2-only links are unsupported. MP4, M4V, WebM and MKV depend on WebView codecs. Multi-file results show up to 500 choices. One session at a time, no kids profiles. The build pins libtorrent4j 2.1.0-39 and the Android Gradle plugin 9.0.1. Initial builds require access to Maven Central and Google's Android Maven repository.
 
 Downloaded episodes offer Play next in More and at the end of playback. Only the immediately following episode in the same season qualifies. Adults can enable an eight-second autoplay countdown under Settings or More. Kids always choose manually from shared downloads. Watch parties skip this feature.
 
-The Android app bundles a touch interface in Android System WebView. Native components handle the document picker, app-private downloads, Android Keystore, picture-in-picture and access to Cielata's existing API. The Android APK is a development build. iOS cloud builds are paused.
+The Android app bundles a touch interface in Android System WebView. Native components handle the document picker, app-private downloads, Android Keystore, picture-in-picture and access to Cielata's existing API. The local test APK uses a separate development certificate. iOS cloud builds are paused.
 
 ## Test on a phone
 
@@ -84,21 +108,21 @@ The Android app bundles a touch interface in Android System WebView. Native comp
 
 ## Build and regression
 
-From the Cielata root with JDK 11, SDK platform 33 and Build Tools 32.0.0 installed, run
+From the Cielata Mobile root with JDK 25, Gradle 9.5.1, SDK platform 36 and Build Tools 36.0.0 installed, run
 
-    ./mobile/android/build.ps1 -Sdk D:/Android/SDK -Jdk D:/Android/OpenJDK
+    ./mobile/android/build.ps1 -Sdk $env:ANDROID_HOME -Jdk $env:JAVA_HOME
 
 The output is target/mobile/Cielata-Android-test.apk. Keep target/mobile/debug.jks local. The test key has a public development password and must never be used for store distribution.
 
 For regression testing, install FFmpeg and make Playwright with Chromium available to Node, then run
 
-    ./mobile/android/verify.ps1 -Sdk D:/Android/SDK -Jdk D:/Android/OpenJDK
+    ./mobile/android/verify.ps1 -Sdk $env:ANDROID_HOME -Jdk $env:JAVA_HOME
 
 The suite checks APK assets and signatures, Java endpoint validation, layout, catalog navigation, playback, profiles and simulated bridges. It does not exercise Android lifecycle behavior, real credentials, live watch parties or real third-party media servers.
 
 ## Remaining Windows differences
 
-No casting, desktop integrations, LAN parties, cloud sync after process exit, subtitle translation, seamless adaptive streaming or scheduled release alerts. The app uses a lightweight title forum and a catalog release list. The browser player exposes audio languages only when supported by the WebView. Profile data export is JSON. Local clearing preserves downloaded videos and the profile name. Cloud account deletion is separate and requires contacting support in this preview.
+No casting, desktop integrations, LAN parties, subtitle translation or scheduled release alerts. The app uses a lightweight title forum and a catalog release list. The browser player exposes audio languages only when supported by the WebView. Profile data export is JSON. Local clearing preserves downloaded videos and the profile name. Cloud account deletion is separate and requires contacting support in this preview.
 
 ## iOS source
 
