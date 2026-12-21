@@ -22,7 +22,7 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p Cielata-Android.apk -p SHA256SUMS.txt
           expected=$(sha256sum Cielata-Android.apk | cut -d ' ' -f 1)
-          grep -ix "$expected  Cielata-Android\.apk" SHA256SUMS.txt
+          tr -d '\r' < SHA256SUMS.txt | grep -ix "$expected  Cielata-Android\.apk"
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs Cielata-Android.apk > signer.txt
           grep -ix 'Signer #1 certificate SHA-256 digest: 8C6558D18CD5152A80832E8650127559693BCDF81806B1FA348C47A519EBB86D' signer.txt
