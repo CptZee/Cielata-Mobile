@@ -131,7 +131,7 @@ const base='https://app.cielata.invalid/';
   await click('Sources');await click('Fixture');await click('Download');
   await page.getByText('Available offline').waitFor();
   const before=calls.length;
-  await click('Library');await page.locator('main>.row').getByText('Test movie').first().click();
+  await click('Library');await page.locator('.downloadList .row').getByText('Test movie').first().click();
   await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0);
   await click('+10');
   await page.waitForFunction(()=>document.querySelector('video')?.currentTime>9);

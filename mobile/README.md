@@ -1,4 +1,11 @@
-# Cielata Android 0.4.3 test build
+# Cielata Android 0.4.4 test build
+
+## Find downloads
+
+With multiple downloads in Library, search by title, episode name or episode
+number (for example S1 E2). Choose Title A-Z for season and episode order.
+Newest first restores download order. Search and sorting stay local to this
+view and leave the child profile sharing list unchanged.
 
 ## Playback bookmarks
 

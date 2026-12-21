@@ -143,6 +143,8 @@ body.watching [role=status]{z-index:20}
 .skip{position:absolute;right:12px;bottom:130px}
 .skip[hidden],.mini .skip,.pip .skip{display:none}
 .drawer{bottom:0;right:0;width:min(100%,440px);background:#221e2f;max-height:92%;overflow:auto;padding:16px;border-radius:18px 18px 0 0;z-index:2}
+.downloadControls{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
+.downloadList button{max-width:100%;overflow-wrap:anywhere}
 .drawer .row{margin-top:10px}
 .bookmark>button:first-child{flex:1 0 100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
 .bookmark form{display:flex;flex-wrap:wrap;gap:6px;width:100%}

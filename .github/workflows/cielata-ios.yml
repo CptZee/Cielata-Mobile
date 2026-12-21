@@ -17,7 +17,7 @@ jobs:
       TARGET: ${{ inputs.target }}
       HOMEBREW_NO_AUTO_UPDATE: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Generate project
@@ -51,7 +51,7 @@ jobs:
             ditto "$app" Payload/Cielata.app
             ditto -c -k --keepParent Payload "$GITHUB_WORKSPACE/output/Cielata-Unsigned.ipa"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Cielata-${{ inputs.target }}
           path: output/*

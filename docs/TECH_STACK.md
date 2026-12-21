@@ -11,6 +11,7 @@ mobile/ios/project.yml before changing dependencies.
 | Account | Account.java connects to [Neon Auth](https://neon.com/docs/auth/overview) and the library and metrics functions over HTTPS. Keep database credentials server-side. |
 | iOS | Swift 5, iOS 16, [XcodeGen](https://github.com/yonaskolb/XcodeGen), manual macOS workflow |
 | Tests | Node 22, [Playwright](https://playwright.dev/docs/browsers) 1.56.1 with Chromium, FFmpeg with libvpx, Windows x64 |
+| GitHub Actions | checkout, setup-node and setup-java v5, upload-artifact v6, github-script v8. Android runs on Windows and iOS stays manual. |
 | Review | [Ollama](https://docs.ollama.com/api/generate) 0.12.6 and qwen2.5-coder:3b |
 
 Use Context7 for public libraries and Neon Docs for Neon. Check installed

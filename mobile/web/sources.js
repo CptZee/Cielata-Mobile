@@ -229,8 +229,32 @@ function downloads(){
     cancel.id='transfer';main.append(cancel);
   }
   const files=read('downloads',[]);
-  if(files.length)main.append(el('h2','Downloads'));
-  for(const {m,v,name} of files){
+  if(!files.length)return;
+  main.append(el('h2','Downloads'));
+  const list=el('section','','downloadList'),rows=[];
+  const search=el('input'),sort=el('select'),summary=el('p');
+  search.type='search';search.placeholder='Search downloads';
+  search.setAttribute('aria-label',search.placeholder);
+  sort.setAttribute('aria-label','Sort downloads');
+  sort.append(new Option('Newest first','new'),new Option('Title A-Z','title'));
+  summary.setAttribute('aria-live','polite');
+  function refresh(){
+    const terms=search.value.trim().toLowerCase().split(/\s+/);
+    const matches=rows.filter(x=>terms.every(term=>x.text.includes(term)));
+    if(sort.value==='title')matches.sort((a,b)=>
+      a.m.name.localeCompare(b.m.name,undefined,{numeric:true,sensitivity:'base'})||
+      (a.v?.season??0)-(b.v?.season??0)||(a.v?.episode??0)-(b.v?.episode??0));
+    summary.textContent=matches.length?matches.length+' of '+files.length+' downloads':'No matching downloads';
+    list.replaceChildren(...matches.map(x=>x.row));
+  }
+  if(files.length>1){
+    const controls=el('div','','row filterPair downloadControls');
+    controls.append(search,sort);main.append(controls,summary);
+    search.oninput=sort.onchange=refresh;
+  }
+  main.append(list);
+  for(const item of files){
+    const {m,v,name}=item;
     const row=el('div','','row');
     row.append(btn(m.name+(v?' · S'+v.season+' E'+v.episode:''),()=>playFile(null,m,v,'offline/'+name)),
       btn('Remove',()=>{
@@ -243,11 +267,12 @@ function downloads(){
         row.append(ask);
       }));
     if(viewer.pin&&approvedTitles().some(item=>item.id===m.id)){
-      const item=files.find(x=>x.name===name);
       row.append(option('Share download with kids',item,'shared',()=>write('downloads',files)));
     }
-    main.append(row);
+    const text=[m.name,v?.title,v?'S'+v.season+' E'+v.episode:''].join(' ').toLowerCase();
+    rows.push({m,v,text,row});
   }
+  refresh();
 }
 function subtitleSources(drawer,m,id,load){
   if(!bridge||m.type==='local')return;
