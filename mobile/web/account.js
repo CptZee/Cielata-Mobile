@@ -73,7 +73,7 @@ function persistentControls(panel,buttons,message){
     if(panel.querySelector('section'))return;
     const ask=el('section','','panel'),settings={wifi:true};
     ask.append(el('h2','Keep this profile signed in?'),
-      el('p','Store an encrypted session and library on this device. Android can merge saved titles, watched history and positions after you close the app. Items removed locally may return. Private mode, profile switching or signing out stops future work.'),
+      el('p','Store an encrypted session and library on this device. Android can merge saved titles, watched history and positions after you close the app. Removed saves stay hidden in this profile. Private mode, profile switching or signing out stops future work.'),
       option('Unmetered networks only',settings,'wifi',()=>{}),
       btn('Cancel',()=>ask.remove()),btn('Allow background sync',()=>{
         if(!ask.isConnected||!authenticated||privateMode||choosing)return;
@@ -144,11 +144,39 @@ function mergeSnapshot(remote){
   }
   return {titles:[...titles.values()],saved:[...savedIds],watched:[...watched],progress};
 }
+async function reviewCloudSave(m,panel){
+  const profile=viewer.id,epoch=syncEpoch;
+  const valid=()=>panel.isConnected&&authenticated&&!privateMode&&!choosing&&!viewer.kid&&
+    !autoSync&&!persistentSync&&viewer.id===profile&&syncEpoch===epoch&&read('removedSaved',{})[m.id];
+  if(!valid())return;
+  if(syncBusy)return inform('Sync in progress. Try again shortly.');
+  syncBusy=true;
+  panel.textContent='Checking cloud save...';
+  try{
+    const {snapshot,revision}=await service('');
+    if(!valid())return;
+    if(!snapshot?.saved?.includes(m.id)){panel.textContent='No cloud save found.';return}
+    const confirm=btn('Remove cloud save',async()=>{
+      if(!valid()||!confirm.isConnected)return;
+      if(syncBusy)return inform('Sync in progress. Try again shortly.');
+      syncBusy=true;
+      panel.textContent='Removing cloud save...';
+      try{
+        await service('',{revision,snapshot:{...snapshot,saved:snapshot.saved.filter(id=>id!==m.id)}});
+        if(valid())panel.textContent='Cloud save removed.';
+      }catch(e){if(panel.isConnected)panel.textContent=e.message+' Review the cloud save again.'}
+      finally{syncBusy=false}
+    });
+    panel.replaceChildren(el('p','Remove '+m.name+' from the signed-in account? Watch history and playback positions stay.'),confirm,btn('Cancel',()=>panel.replaceChildren()));
+  }catch(e){if(panel.isConnected)panel.textContent=e.message||'Unable to check cloud save.'}
+  finally{syncBusy=false}
+}
 function importSnapshot(snapshot){
   const titles=new Map(snapshot.titles.map(m=>[m.id,{...m,poster:'https://images.metahub.space/poster/small/'+m.id+'/img'}]));
   const next=saved.slice(),history={...historyMap};
   const existing=new Set(saved.map(m=>m.id));
-  for(const id of snapshot.saved)if(!existing.has(id)&&titles.has(id))next.push(titles.get(id));
+  const removed=read('removedSaved',{});
+  for(const id of snapshot.saved)if(!removed[id]&&!existing.has(id)&&titles.has(id))next.push(titles.get(id));
   const done=new Set(snapshot.watched);
   for(const id of new Set([...done,...Object.keys(snapshot.progress||{})])){
     const [base,s,e]=id.split(':'),m=titles.get(base),p=snapshot.progress?.[id];

@@ -136,9 +136,37 @@ function settings(){
   window.analyticsSettings(options);
   personalization(options);main.append(options);consent();addonSettings();
 }
+function saveChoice(m,adding){
+  const next=adding?[compact(m),...saved]:saved.filter(v=>v.id!==m.id);
+  const before=read('removedSaved',{}),removed={...before};
+  if(adding)delete removed[m.id];
+  else if(/^tt\d+$/.test(m.id))removed[m.id]={id:m.id,name:m.name,type:m.type};
+  if(!write('removedSaved',removed))return false;
+  if(!write('library',next)){write('removedSaved',before);return false}
+  saved=next;queueLibrary();return true;
+}
+function removedTitlesPanel(){
+  if(privateMode||viewer.kid||choosing)return;
+  const items=Object.values(read('removedSaved',{}));
+  if(!items.length)return;
+  const panel=el('section');
+  main.append(btn('Review removed titles',()=>{
+    panel.replaceChildren(el('p','These titles stay out of this profile during sync. Other devices may save them again.'));
+    if(autoSync||persistentSync)panel.append(el('p','Stop automatic and background sync in Settings to review cloud saves.'));
+    for(const m of items){
+      const row=el('div'),review=el('div');
+      row.append(el('h3',m.name),btn('Restore locally',()=>{
+        if(row.isConnected&&saveChoice(m,true))render(scrollY);
+      }));
+      if(authenticated&&!autoSync&&!persistentSync)
+        row.append(btn('Review cloud save',()=>reviewCloudSave(m,review)));
+      panel.append(row,review);
+    }
+  }),panel);
+}
 function libraryPage(){
   main.append(el('h1','Your library'),btn('Open video from device',()=>pickVideo(),'primary'));
-  torrentLibrary();downloads();continueWatching();
+  torrentLibrary();downloads();continueWatching();removedTitlesPanel();
   const rows=recent();
   if(!saved.length)main.append(el('p','Save a movie or series to find it here.'));
   const visible=m=>enabled?m:{...m,poster:''};
@@ -219,14 +247,14 @@ function profileExtras(){
   const privacy=el('section','','panel'),ask=el('div');
   privacy.append(el('h2','Your data'),el('p','Saved titles, progress and app preferences are local to this profile. Exports include your viewing history. Keep the file private.'),
     btn('Export local data',()=>{
-      const data={name:viewer.name,library:saved,history:historyMap,bookmarks:marks,preferences:prefs,ratings:read('ratings',{}),priority:read('priority',{}),recent:read('recent',[]),timings:read('timings',{})};
+      const data={name:viewer.name,library:saved,removedSaved:read("removedSaved",{}),history:historyMap,bookmarks:marks,preferences:prefs,ratings:read('ratings',{}),priority:read('priority',{}),recent:read('recent',[]),timings:read('timings',{})};
       window.CielataPlayer.exportData(JSON.stringify(data,null,2));
     }),
     btn('Clear profile data',()=>{
       ask.replaceChildren(el('p','Clear this profile’s saved titles, history, add-ons and settings? This cannot be undone. Your name, downloads, other profiles and cloud account will stay.'),
         btn('Cancel',()=>ask.replaceChildren()),btn('Clear local data',()=>{
           stopVideo();signOut();bridge?.reset();feed=null;
-          for(const k of ['library','catalog','history','marks','preferences','custom','ratings','priority','recent','timings','providers','sourceFilters','lastSources','offlineCleanup'])localStorage.removeItem(key(k));
+          for(const k of ['removedSaved','library','catalog','history','marks','preferences','custom','ratings','priority','recent','timings','providers','sourceFilters','lastSources','offlineCleanup'])localStorage.removeItem(key(k));
           selectViewer(viewer);
         },'primary'));
     }),ask,btn('Terms and privacy',()=>go('Legal')));
@@ -348,7 +376,7 @@ function household(){
       ask.append(el('p','Remove '+p.name+' and their playback progress? Shared downloads stay on this device.'),
         btn('Cancel',()=>ask.remove()),btn('Remove profile',()=>{
           if(!commitProfiles(profiles.filter(x=>x.id!==p.id)))return;
-          for(const suffix of ['history','marks','timings','preferences','library','ratings'])localStorage.removeItem(p.id+'.'+suffix);
+          for(const suffix of ['history','marks','timings','preferences','removedSaved','library','ratings'])localStorage.removeItem(p.id+'.'+suffix);
           render(scrollY);
         },'primary'));
       row.replaceChildren(ask);

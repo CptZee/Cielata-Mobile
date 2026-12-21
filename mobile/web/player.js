@@ -92,7 +92,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   }
   function close(){
     if(closed)return;
-    clearTimeout(stallTimer);endScrub();clearNext();save();closed=true;context?.close();clearTimeout(hideTimer);video.pause();
+    clearTimeout(sleepTimer);clearTimeout(stallTimer);endScrub();clearNext();save();closed=true;context?.close();clearTimeout(hideTimer);video.pause();
     video.removeAttribute('src');video.load();if(torrent)torrents.stop(token.slice(6));else if(token)bridge.release(token);else URL.revokeObjectURL(url);
     box.remove();document.body.classList.remove('watching');playing=null;native();
   }
@@ -229,9 +229,30 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
     },pack.selected.index);
     drawer.scrollTop=0;
   }
+  let sleepTimer,sleepUntil=0;
+  function setSleep(minutes){
+    clearTimeout(sleepTimer);
+    sleepUntil=minutes===-1?Infinity:minutes?Date.now()+minutes*60000:0;
+    if(minutes>0)sleepTimer=setTimeout(()=>{
+      if(closed)return;
+      setSleep(0);clearNext();
+      if(torrent){close();render(scrollY);inform('Sleep timer stopped the torrent');return}
+      video.pause();save();wake();message.textContent='Sleep timer finished';
+    },minutes*60000);
+    if(!drawer.hidden)showTools();
+  }
   function showTools(){
     clearNext();
     drawer.hidden=false;wake();drawer.replaceChildren(btn('Done',()=>{drawer.hidden=true;wake()},'primary'),el('h2','Playback speed'));
+    if(!room){
+      const timer=el('div','','tabs');
+      for(const n of [15,30,60])timer.append(btn(n+' min',()=>setSleep(n)));
+      timer.append(btn('End of video',()=>setSleep(-1)));
+      const status=sleepUntil===Infinity?' at end':sleepUntil?' at '+new Date(sleepUntil).toLocaleTimeString():'';
+      if(sleepUntil)timer.append(btn('Cancel timer',()=>setSleep(0)));
+      drawer.insertBefore(el('h2','Sleep timer'+status),drawer.lastChild);
+      drawer.insertBefore(timer,drawer.lastChild);
+    }
     const speeds=el('div','','tabs');
     for(const rate of [.5,.75,1,1.25,1.5,2]){
       const b=btn(rate+'×',()=>{video.playbackRate=rate;showTools()});
@@ -378,6 +399,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
     trackOffline(offlineName,true);
     save();wake();
     if(torrent){close();render(scrollY);inform('Playback finished · Torrent stopped');return}
+    if(sleepUntil){setSleep(0);return}
     offerNext();
   };
   video.onseeking=clearNext;

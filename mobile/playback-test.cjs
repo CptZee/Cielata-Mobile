@@ -29,6 +29,18 @@ const base='https://app.cielata.invalid/';
   await file('Open video from device',video);
   await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0);
   await click('+10');await click('Pause');
+  await click('More');await click('End of video');await click('Cancel timer');
+  await page.evaluate(()=>{
+    const original=window.setTimeout;
+    window.setTimeout=(fn,ms,...args)=>{
+      if(ms!==900000)return original(fn,ms,...args);
+      window.fireSleep=fn;window.setTimeout=original;
+    };
+  });
+  await click('15 min');await click('Done');await click('Play');
+  await page.waitForFunction(()=>!document.querySelector('video').paused);
+  await page.evaluate(()=>fireSleep());
+  assert.ok(await page.evaluate(()=>document.querySelector('video').paused));
   const bar=await page.getByLabel('Playback position').boundingBox();
   const position=()=>page.locator('.screen > video').evaluate(v=>v.currentTime);
   const before=await position();

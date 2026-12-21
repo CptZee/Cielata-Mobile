@@ -128,10 +128,8 @@ function episodes(m,videos){
 }
 function showTitle(m){
   const row=el('div','','row'), toggle=btn('',()=>{
-    const next=has()?saved.filter(v=>v.id!==m.id):[compact(m),...saved];
-    try{localStorage.setItem(key('library'),JSON.stringify(next))}
-    catch{inform('Unable to save on this device');return}
-    saved=next;queueLibrary();update();refreshRating();inform(has()?'Saved to library':'Removed from library');
+    if(!saveChoice(m,!has()))return;
+    update();refreshRating();inform(has()?'Saved to library':'Removed from library');
   },'primary');
   function has(){return saved.some(v=>v.id===m.id)}
   function update(){toggle.textContent=has()?'Remove from library':'+ Save';}

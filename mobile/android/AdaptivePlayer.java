@@ -107,7 +107,7 @@ final class AdaptivePlayer {
                 overlay.addView(view,new FrameLayout.LayoutParams(-1,-1));
                 actions=new LinearLayout(activity);
                 button("Close",()->close(false));button("Quality",this::quality);
-                button("PiP",()->activity.nativePip());
+                button("Sleep",this::sleepMenu);button("PiP",()->activity.nativePip());
                 overlay.addView(actions,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
                 view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener)
                     visibility->{if(actions!=null&&!activity.isInPictureInPictureMode())actions.setVisibility(visibility);});
@@ -128,7 +128,22 @@ final class AdaptivePlayer {
         });
     }
     private void button(String label,Runnable action){
-        Button b=new Button(activity);b.setText(label);b.setOnClickListener(v->action.run());actions.addView(b);
+        Button b=new Button(activity);b.setMinWidth(0);b.setMinimumWidth(0);b.setAllCaps(false);b.setText(label);b.setOnClickListener(v->action.run());actions.addView(b);
+    }
+    private long sleepUntil;
+    private final Runnable sleep=()->{sleepUntil=0;pause();};
+    private void sleepMenu(){
+        final ExoPlayer owner=player;
+        long left=sleepUntil-android.os.SystemClock.elapsedRealtime();
+        String title=left>0?"Sleep in "+((left+59999)/60000)+" min":"Sleep timer";
+        new AlertDialog.Builder(activity).setTitle(title)
+            .setItems(new String[]{"15 min","30 min","60 min","Cancel timer"},(dialog,i)->{
+                if(player!=owner||owner==null)return;
+                handler.removeCallbacks(sleep);
+                long delay=new int[]{15,30,60,0}[i]*60000L;
+                sleepUntil=delay==0?0:android.os.SystemClock.elapsedRealtime()+delay;
+                if(delay>0)handler.postDelayed(sleep,delay);
+            }).show();
     }
     private void quality(){
         final ExoPlayer owner=player;
@@ -166,7 +181,7 @@ final class AdaptivePlayer {
         if(player==null)return;
         if(hosts!=null)hosts.close();
         hosts=null;cancelPrompt();
-        handler.removeCallbacks(tick);report(true,error);
+        handler.removeCallbacks(sleep);sleepUntil=0;handler.removeCallbacks(tick);report(true,error);
         ExoPlayer old=player;player=null;
         if(overlay!=null&&overlay.getChildAt(0) instanceof PlayerView)
             ((PlayerView)overlay.getChildAt(0)).setPlayer(null);

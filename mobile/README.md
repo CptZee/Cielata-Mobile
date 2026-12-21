@@ -1,4 +1,4 @@
-# Cielata Android 0.5.3
+# Cielata Android 0.5.4
 
 ## Native adaptive playback
 
@@ -27,7 +27,17 @@ process exit. Battery restrictions may delay it. Force-stopping the app prevents
 scheduled work until relaunch. Reopen the owning profile to import merged data.
 Sign out, switch profile, enter private mode or choose Stop background sync to
 remove saved credentials and cancel future jobs. Expired credentials require
-a new login. Local deletions do not delete cloud copies.
+a new login. Removed saves stay hidden on this profile until restored or cleared.
+Open Library > Review removed titles to restore one. With both sync modes
+off, sign in and review a cloud save separately before removing it.
+Other devices can add it again. History and playback positions remain.
+
+## Sleep timer
+
+Choose More during regular playback or Sleep during adaptive playback.
+Choose 15, 30 or 60 minutes. Regular playback also supports End of video
+and skips autoplay with a timer set. Torrent playback stops at expiry.
+Timers apply to the current player only and are unavailable during parties.
 
 ## Background downloads
 

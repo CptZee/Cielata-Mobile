@@ -237,7 +237,18 @@ const base='https://app.cielata.invalid/';
   await click('Season 2');await page.getByText('Finale.S02E03.webm').click();await click('Stop and switch');
   await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0);
   assert.deepEqual(await page.evaluate(()=>swarmCalls.slice(-3)),[['stop'],['begin','b'.repeat(40),0],['select',5]]);
-  await click('Close');
+  await click('More');
+  await page.evaluate(()=>{
+    const original=window.setTimeout;
+    window.setTimeout=(fn,ms,...args)=>{
+      if(ms!==1800000)return original(fn,ms,...args);
+      window.expireTorrent=fn;window.setTimeout=original;
+    };
+  });
+  await click('30 min');await click('Done');
+  await page.evaluate(()=>expireTorrent());
+  assert.equal(await page.locator('.screen > video').count(),0);
+  assert.deepEqual(await page.evaluate(()=>swarmCalls.at(-1)),['stop']);
   const chooser=page.waitForEvent('filechooser');await click('Open .torrent file');
   await (await chooser).setFiles({name:'fixture.torrent',mimeType:'application/x-bittorrent',buffer:Buffer.from('fixture')});
   await click('Cancel');

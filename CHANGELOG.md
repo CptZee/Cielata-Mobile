@@ -1,5 +1,10 @@
 # Android release history
 
+## 0.5.4 (unreleased)
+
+- Keep removed saves out of local sync imports and review cloud removals individually.
+- Set a sleep timer during regular, HLS and DASH playback.
+
 ## 0.5.3 (unreleased)
 
 - Approve additional HLS and DASH hosts individually for the current playback.
