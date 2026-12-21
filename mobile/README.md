@@ -1,4 +1,4 @@
-# Cielata Android 0.5.6
+# Cielata Android 0.5.7
 
 ## Native adaptive playback
 
@@ -119,7 +119,10 @@ Under Settings, sign in and choose Automatic sync for this session. It merges
 saved titles and playback history every five minutes, on reconnect and when
 leaving the app while the signed-in WebView is running. Android suspension may
 delay it. Sign-out, private mode, profile change and process exit end consent.
-Merging adds records and cannot propagate deletions.
+Merging adds records and cannot propagate deletions. If another device
+updates the library during a merge, Android fetches it again and retries once.
+A second conflict ends a manual merge. Session and background sync retry
+later. Removing a cloud save always requires another review after a conflict.
 
 Enable Lower Smart Play quality when buffering to try a lower direct stream
 after eight seconds without progress. Candidates must match the provider,

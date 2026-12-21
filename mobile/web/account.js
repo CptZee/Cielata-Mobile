@@ -16,7 +16,8 @@ function service(path,data){
         return;
       }
       if(code===401){authenticated=false;stopAutoSync();disablePersistent()}
-      reject(Error(({0:'',401:'Sign in again or check your credentials.',409:'Conflicting change. Refresh before trying again.',429:'Please wait a moment and try again.',400:'Check the details you entered.'})[code]??'Could not confirm the request. Refresh before trying again.'));
+      if(code===409){reject(Object.assign(Error('Conflicting change. Refresh before trying again.'),{status:code}));return}
+      reject(Error(({0:'',401:'Sign in again or check your credentials.',429:'Please wait a moment and try again.',400:'Check the details you entered.'})[code]??'Could not confirm the request. Refresh before trying again.'));
     });
     if(path==='release')account.checkRelease(id);
     else if(path==='news')account.news(id,data.variety,data.tv);
@@ -50,7 +51,9 @@ function workerSnapshot(){
 }
 function queueLibrary(now=false){
   if(!persistentSync||!authenticated||choosing||viewer.kid||privateMode)return;
-  if(!account.queue(viewer.id,workerSnapshot(),now))inform('Unable to queue library sync');
+  const queued=account.queue(viewer.id,workerSnapshot(),now);
+  if(!queued)inform('Unable to queue library sync');
+  return queued;
 }
 function persistentControls(panel,buttons,message){
   if(!account.persist||privateMode)return;
@@ -65,7 +68,7 @@ function persistentControls(panel,buttons,message){
       readWorkerResult();
       setTimeout(update,3000);
     };
-    buttons.append(btn('Sync now',()=>{queueLibrary(true);inform('Sync queued')}),
+    buttons.append(btn('Sync now',()=>{if(queueLibrary(true))inform('Sync queued')}),
       btn('Stop background sync',()=>{disablePersistent();render(scrollY)}));
     setTimeout(update,0);return;
   }
@@ -97,15 +100,21 @@ async function syncLibrary(automatic=false){
   if(!valid()||syncBusy)return false;
   syncBusy=true;
   try{
-    const remote=await service('');
-    if(!valid())return false;
-    const snapshot=mergeSnapshot(remote.snapshot);
-    const unchanged=Object.keys(snapshot).every(k=>
-      JSON.stringify(snapshot[k])===JSON.stringify(remote.snapshot[k]));
-    if(!automatic||!unchanged)
-      await service('',{snapshot,revision:remote.revision});
-    if(!valid())return false;
-    return importSnapshot(snapshot);
+    for(let attempt=0;attempt<2;attempt++){
+      const remote=await service('');
+      if(!valid())return false;
+      const snapshot=mergeSnapshot(remote.snapshot);
+      const unchanged=Object.keys(snapshot).every(k=>
+        JSON.stringify(snapshot[k])===JSON.stringify(remote.snapshot[k]));
+      if(!automatic||!unchanged){
+        try{await service('',{snapshot,revision:remote.revision})}
+        catch(e){
+          if(e.status===409&&attempt===0&&valid())continue;
+          throw e;
+        }
+      }
+      return valid()&&importSnapshot(snapshot);
+    }
   }finally{syncBusy=false}
 }
 async function syncInBackground(){

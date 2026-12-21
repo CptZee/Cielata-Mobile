@@ -114,6 +114,30 @@ public class NativeTest {
             });
         }finally{i.runOnMainSync(()->player.get().release());}
     }
+    @Test public void refreshAfterConflict()throws Exception{
+        JSONObject local=new JSONObject("{titles:[],saved:[b],watched:[],progress:{b:{updated:2}}}");
+        AtomicInteger reads=new AtomicInteger(),writes=new AtomicInteger();
+        JSONObject result=LibraryWorker.reconcile(local,data->{
+            if(data==null)return new JSONObject(reads.incrementAndGet()==1?
+                "{revision:3,snapshot:{titles:[],saved:[a],watched:[]}}":
+                "{revision:4,snapshot:{titles:[],saved:[c],watched:[c],progress:{b:{updated:9}}}}");
+            if(writes.incrementAndGet()==1)throw new LibraryWorker.Conflict();
+            assertEquals(4,data.getLong("revision"));
+            return null;
+        });
+        assertEquals(2,writes.get());
+        assertEquals("[\"c\",\"b\"]",result.getJSONArray("saved").toString());
+        assertEquals(9,result.getJSONObject("progress").getJSONObject("b").getLong("updated"));
+        reads.set(0);
+        try{
+            LibraryWorker.reconcile(local,data->{
+                if(data!=null)throw new LibraryWorker.Conflict();
+                reads.incrementAndGet();
+                return new JSONObject("{revision:1,snapshot:{titles:[],saved:[],watched:[]}}");
+            });
+            fail("Unexpected success");
+        }catch(LibraryWorker.Conflict expected){assertEquals(2,reads.get());}
+    }
     @Test public void encryptedSyncAndConflict()throws Exception{
         Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String sealed=Providers.encrypt("worker:token:a","test-session");

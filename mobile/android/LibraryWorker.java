@@ -84,6 +84,7 @@ public final class LibraryWorker extends Worker {
             }
             int code=conn.getResponseCode();
             if(code==401)throw new Expired();
+            if(code==409&&data!=null)throw new Conflict();
             if(code<200||code>=300)throw new IOException();
             if(data!=null)return null;
             try(InputStream in=conn.getInputStream()){
@@ -97,6 +98,23 @@ public final class LibraryWorker extends Worker {
             }
         }finally{conn.disconnect();}
     }
+    static final class Conflict extends IOException {}
+    interface Exchange { JSONObject send(JSONObject data)throws Exception; }
+    static JSONObject reconcile(JSONObject local,Exchange request)throws Exception{
+        for(int attempt=0;;attempt++){
+            JSONObject remote=request.send(null);
+            JSONObject cloud=remote.getJSONObject("snapshot");
+            String before=cloud.toString();
+            LibraryMerge.merge(cloud,local);
+            if(before.equals(cloud.toString()))return cloud;
+            try{
+                request.send(new JSONObject().put("snapshot",cloud).put("revision",remote.getLong("revision")));
+                return cloud;
+            }catch(Conflict e){
+                if(attempt>0)throw e;
+            }
+        }
+    }
     @Override public Result doWork(){
         Context c=getApplicationContext();
         SharedPreferences s=store(c);
@@ -105,14 +123,13 @@ public final class LibraryWorker extends Worker {
         try{
             String token=session(c,profile);
             if(token==null)throw new Expired();
-            JSONObject remote=exchange(token,null);
+
             String copy=s.getString("copy","");
             JSONObject local=new JSONObject(Providers.decrypt("worker:data:"+profile,copy));
-            JSONObject cloud=remote.getJSONObject("snapshot");
-            String before=cloud.toString();
-            LibraryMerge.merge(cloud,local);
-            if(!before.equals(cloud.toString())&&valid()&&copy.equals(s.getString("copy","")))
-                exchange(token,new JSONObject().put("snapshot",cloud).put("revision",remote.getLong("revision")));
+            JSONObject cloud=reconcile(local,data->{
+                if(!copy.equals(s.getString("copy","")))throw new IOException();
+                return exchange(token,data);
+            });
             synchronized(LibraryWorker.class){
                 if(valid()){
                     if(!copy.equals(s.getString("copy","")))return Result.retry();
@@ -126,7 +143,11 @@ public final class LibraryWorker extends Worker {
             synchronized(LibraryWorker.class){if(valid())disable(c);}
             return Result.success();
         }catch(Exception e){
-            synchronized(LibraryWorker.class){if(valid())s.edit().putString("state","delayed").apply();}
+            synchronized(LibraryWorker.class){
+                if(!valid())return Result.success();
+                String state=e instanceof Conflict?"waiting for another device":"delayed";
+                s.edit().putString("state",state).apply();
+            }
             return getRunAttemptCount()<4?Result.retry():Result.success();
         }
     }

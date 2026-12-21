@@ -106,8 +106,44 @@ const base='https://app.cielata.invalid/';
   await click('Background sync');await click('Allow background sync');
   await page.reload();await click('Settings');await click('Sync now');
   assert.ok(await page.evaluate(()=>queued.now&&JSON.parse(queued.data).saved.includes('tt234')));
+  await page.evaluate(()=>{account.queue=()=>false});
+  await click('Sync now');
+  await page.getByText('Unable to queue library sync',{exact:true}).waitFor();
   await click('Stop background sync');
   assert.equal(await page.evaluate(()=>localStorage.worker),undefined);
+  const cancelled=await page.evaluate(async()=>{
+    const original=account.call;
+    let reads=0,writes=0;
+    account.call=(id,path,body)=>{
+      if(body){writes++;return serviceReply(id,409,'')}
+      if(++reads===2)stopAutoSync();
+      serviceReply(id,200,JSON.stringify({revision:reads,snapshot:{titles:[],saved:[],watched:[]}}));
+    };
+    try{return [await syncLibrary(),reads,writes,syncBusy]}finally{account.call=original}
+  });
+  assert.deepEqual(cancelled,[false,2,1,false]);
+  const retries=await page.evaluate(async()=>{
+    const original=account.call;
+    const revisions=[];
+    let reads=0,conflict=false;
+    account.call=(id,path,body)=>{
+      if(!body){
+        reads++;
+        const title={id:'tt'+(500+reads),name:'Concurrent save',type:'movie'};
+        return serviceReply(id,200,JSON.stringify({revision:reads,snapshot:{titles:[title],saved:[title.id],watched:[]}}));
+      }
+      revisions.push(JSON.parse(body).revision);
+      serviceReply(id,conflict||reads===1?409:200,'{}');
+    };
+    try{
+      const merged=await syncLibrary();
+      conflict=true;
+      let status;
+      try{await syncLibrary()}catch(e){status=e.status}
+      return {merged,revisions,status,ids:saved.map(m=>m.id).filter(id=>/^tt50/.test(id)),syncBusy};
+    }finally{account.call=original}
+  });
+  assert.deepEqual(retries,{merged:true,revisions:[1,2,3,4],status:409,ids:['tt502'],syncBusy:false});
   await click('Home');await click('Test movie');await click('Remove from library');
   await page.evaluate(()=>{
     const snapshot={titles:[{name:'Test movie',id:'tt234',type:'movie'}],saved:['tt234','tt23'],watched:['tt234'],progress:{tt234:{at:42,length:90,updated:1}}};

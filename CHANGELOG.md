@@ -1,5 +1,10 @@
 # Android release history
 
+## 0.5.7 (unreleased)
+
+- Retry library merges once against the latest cloud revision after a conflict.
+- Show queue failures accurately when requesting background sync.
+
 ## 0.5.6 (unreleased)
 
 - Use the profile's double-tap and swipe setting for seekable on-demand HLS and DASH playback.
