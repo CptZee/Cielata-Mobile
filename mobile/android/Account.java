@@ -118,6 +118,31 @@ final class Account {
                 }).show();
         });
     }
+    @JavascriptInterface public void requestDeletion(int id){
+        int generation=epoch;
+        String session=token;
+        activity.runOnUiThread(()->{
+            if(generation!=epoch||activity.isFinishing())return;
+            if(session==null||LibraryWorker.enabled(activity)){reply(id,generation,400,"");return;}
+            EditText password=new EditText(activity);
+            password.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            password.setHint("Confirm account password");
+            new AlertDialog.Builder(activity).setTitle("Permanently delete this account?")
+                .setMessage("Deletes your cloud account, library and community records across devices. This cannot be undone. Local files stay. Email verification may be required.")
+                .setView(password).setNegativeButton("Cancel",(d,w)->reply(id,generation,0,""))
+                .setOnCancelListener(d->reply(id,generation,0,""))
+                .setPositiveButton("Delete account",(d,w)->{
+                    try{
+                        if(password.length()==0||generation!=epoch||LibraryWorker.enabled(activity)){
+                            reply(id,generation,400,"");return;
+                        }
+                        String body=new JSONObject().put("password",password.getText().toString()).toString();
+                        password.setText("");
+                        jobs.execute(()->execute(id,generation,"delete-user",body,session));
+                    }catch(Exception e){reply(id,generation,400,"");}
+                }).show();
+        });
+    }
     @JavascriptInterface public synchronized void logout(){
         LibraryWorker.disable(activity);
         String old=token;token=null;int generation=++epoch;
@@ -152,7 +177,7 @@ final class Account {
         jobs.execute(()->execute(id,generation,path,data,session));
     }
     private void execute(int id,int generation,String path,String data,String session){
-        boolean auth=path.startsWith("sign-");
+        boolean deleting=path.equals("delete-user"),auth=deleting||path.startsWith("sign-");
         String key=UUID.randomUUID().toString().replace("-","");
         boolean write=!data.isEmpty();
         for(int attempt=0;attempt<2;attempt++){
@@ -184,7 +209,7 @@ final class Account {
                     if(code>=502 && code<=504 && attempt==0 && write && !auth)continue;
                     reply(id,generation,code,"");return;
                 }
-                if(auth){
+                if(auth&&!deleting){
                     for(Map.Entry<String,List<String>> h:conn.getHeaderFields().entrySet()){
                         if(!"Set-Cookie".equalsIgnoreCase(h.getKey()))continue;
                         for(String value:h.getValue()){
@@ -203,6 +228,13 @@ final class Account {
                     while((n=in.read(buffer))!=-1){
                         if(bytes.size()+n>4194304)throw new IOException();
                         bytes.write(buffer,0,n);
+                    }
+                    if(deleting){
+                        JSONObject result=new JSONObject(bytes.toString("UTF-8"));
+                        if(!result.optBoolean("success")){reply(id,generation,400,"");return;}
+                        boolean deleted="User deleted".equals(result.optString("message"));
+                        if(deleted)synchronized(this){if(generation==epoch)token=null;}
+                        reply(id,generation,200,new JSONObject().put("deleted",deleted).toString());return;
                     }
                     reply(id,generation,200,bytes.toString("UTF-8"));return;
                 }

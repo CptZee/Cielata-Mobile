@@ -1,4 +1,19 @@
-# Android 0.5.8 validation
+# Android 0.6.0 preview validation
+
+Build 21 passed six browser suites and ten Android emulator checks. Two local
+Chromium peers paired without signaling or relay services, exchanged a message
+and synchronized playback, pause and seek. The QA emulator passed Cast URL
+eligibility, reminder enqueue and cancellation, encrypted restart, sync,
+adaptive playback and gesture checks. The Android QA package has no Internet
+permission. Native status in this build does not establish live connectivity.
+
+Browser tests used mock services for subtitle translation, scheduling,
+account deletion responses and discussion data. Profile import was exercised
+with an exported JSON file. No real account was deleted. Verify with a receiver,
+an external display, multiple audio languages, notifications on a locked device,
+a downloaded language model and two separate Wi-Fi devices before promoting.
+
+## Android 0.5.8 validation
 
 Build 20 passed the Windows verifier and eight Android emulator tests.
 Production signing verified the pinned APK and AAB certificate. The installed

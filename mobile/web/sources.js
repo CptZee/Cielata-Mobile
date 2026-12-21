@@ -873,6 +873,19 @@ function sourcePanel(list,m,v,providers){
           if(s.label&&s.label!==s.title)b.append(el('span',s.label));
           if(s.type===3)b.append(el('span','Open provider ↗'));
           card.append(b);
+          if(window.CielataCast&&!privateMode&&!room&&!playing&&s.type===2&&!s.adaptive&&
+             !s.href.search&&/\.(mp4|webm)$/i.test(s.href.pathname)){
+            const cast=btn('Cast',async()=>{
+              cast.disabled=true;
+              try{
+                const token=await authorize(s.href.href,true);
+                if(!cast.isConnected||privateMode||choosing||room||playing||!sourceMatches(s,f,prefs.saver))bridge.release(token);
+                else window.CielataCast.choose(token);
+              }catch{inform('Cast host not approved')}
+              finally{cast.disabled=false}
+            });
+            card.append(cast);
+          }
           if(s.type===2&&!s.adaptive&&bridge.startTransfer&&!privateMode)card.append(btn('Download',()=>downloadVideo(s.href.href,m,v,null,g.provider.sealed),'downloadSource'));
           fragment.append(card);
         }

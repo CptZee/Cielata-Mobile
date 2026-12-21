@@ -17,6 +17,11 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> pendingFile;
     private boolean playing;
     private String export;
+    private ViewerTools tools;
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==94&&tools!=null)tools.permission();
+    }
     private Account account;
     private AdaptivePlayer adaptive;
     void nativePip(){new Playback().pictureInPicture();}
@@ -105,9 +110,12 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        tools=new ViewerTools(this,browser);
+        browser.addJavascriptInterface(tools,"CielataTools");
         account=new Account(this,browser);
         browser.addJavascriptInterface(account,"CielataAccount");
         providers=new Providers(this,browser);
+        browser.addJavascriptInterface(new ScreenCast(this,providers),"CielataCast");
         adaptive=new AdaptivePlayer(this,browser,providers);
         browser.addJavascriptInterface(adaptive,"CielataAdaptive");
         torrents=new Torrents(this,browser);
@@ -179,7 +187,7 @@ public final class MainActivity extends Activity {
         adaptive.close(false);
         torrents.destroy();
         // User-started transfers belong to DownloadService.
-        account.destroy();
+        tools.stop();account.destroy();
         browser.destroy();
         super.onDestroy();
     }

@@ -115,7 +115,7 @@ final class AdaptivePlayer {
                     view.setOnTouchListener(seek);
                 }
                 actions=new LinearLayout(activity);
-                button("Close",()->close(false));button("Quality",this::quality);
+                button("Close",()->close(false));button("Tracks",this::tracks);
                 button("Sleep",this::sleepMenu);button("PiP",()->activity.nativePip());
                 overlay.addView(actions,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
                 view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener)
@@ -174,6 +174,61 @@ final class AdaptivePlayer {
                 if(delay>0)handler.postDelayed(sleep,delay);
             }).show();
     }
+    private Presentation presentation;
+    private void tracks(){
+        final ExoPlayer owner=player;
+        new AlertDialog.Builder(activity).setTitle("Playback options")
+            .setItems(new String[]{"Video quality","Audio language",presentation==null?"External display":"Return to phone"},(d,i)->{
+                if(owner==null||player!=owner)return;
+                if(i==0)quality();else if(i==1)audio(owner);else display(owner);
+            }).show();
+    }
+    private void audio(ExoPlayer owner){
+        List<TrackSelectionOverride> picks=new ArrayList<>();
+        List<String> labels=new ArrayList<>();labels.add("Automatic");
+        for(Tracks.Group g:owner.getCurrentTracks().getGroups()){
+            if(g.getType()!=C.TRACK_TYPE_AUDIO)continue;
+            for(int i=0;i<g.length;i++)if(g.isTrackSupported(i)){
+                Format f=g.getTrackFormat(i);
+                String language=f.language==null?"":Locale.forLanguageTag(f.language).getDisplayName();
+                String label=(language+" "+(f.label==null?"":f.label)).trim();
+                labels.add((g.isTrackSelected(i)?"Selected - ":"")+(label.isEmpty()?"Audio "+labels.size():label));
+                picks.add(new TrackSelectionOverride(g.getMediaTrackGroup(),i));
+            }
+        }
+        new AlertDialog.Builder(activity).setTitle("Audio language")
+            .setItems(labels.toArray(new String[0]),(dialog,i)->{
+                if(player!=owner)return;
+                TrackSelectionParameters.Builder builder=owner.getTrackSelectionParameters().buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_AUDIO);
+                if(i>0)builder.setOverrideForType(picks.get(i-1));
+                owner.setTrackSelectionParameters(builder.build());
+            }).show();
+    }
+    private void display(ExoPlayer owner){
+        if(presentation!=null){presentation.dismiss();return;}
+        android.hardware.display.DisplayManager manager=activity.getSystemService(android.hardware.display.DisplayManager.class);
+        Display[] screens=manager.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        if(screens.length==0){Toast.makeText(activity,"Connect an external display first",Toast.LENGTH_LONG).show();return;}
+        new AlertDialog.Builder(activity).setTitle("Show video on")
+            .setItems(Arrays.stream(screens).map(Display::getName).toArray(String[]::new),(d,i)->{
+                if(player!=owner||presentation!=null)return;
+                Presentation screen=new Presentation(activity,screens[i]);
+                PlayerView remote=new PlayerView(screen.getContext());
+                remote.setUseController(false);screen.setContentView(remote);
+                PlayerView local=(PlayerView)overlay.getChildAt(0);
+                screen.setOnDismissListener(dialog->{
+                    if(presentation!=screen)return;
+                    presentation=null;remote.setPlayer(null);
+                    if(player==owner){local.setPlayer(null);local.setPlayer(owner);}
+                });
+                try{
+                    screen.show();presentation=screen;remote.setPlayer(owner);
+                }catch(WindowManager.InvalidDisplayException e){
+                    Toast.makeText(activity,"Display disconnected",Toast.LENGTH_SHORT).show();
+                }
+            }).show();
+    }
     private void quality(){
         final ExoPlayer owner=player;
         if(owner==null)return;
@@ -219,6 +274,7 @@ final class AdaptivePlayer {
         handler.removeCallbacks(sleep);sleepUntil=0;handler.removeCallbacks(tick);report(true,error,network);
         if(seek!=null){seek.reset();seek=null;}
         ExoPlayer old=player;player=null;
+        if(presentation!=null){presentation.dismiss();presentation=null;}
         if(overlay!=null&&overlay.getChildAt(0) instanceof PlayerView)
             ((PlayerView)overlay.getChildAt(0)).setPlayer(null);
         old.release();

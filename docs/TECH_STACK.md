@@ -8,6 +8,9 @@ mobile/ios/project.yml before changing dependencies.
 | Android | [WebView](https://developer.android.com/reference/android/webkit/WebView), Java 17 source with JDK 25, API 26 minimum, compile and target 36, Build Tools 36.0.0, Gradle 9.5.1 and AGP 9.0.1 |
 | Downloads | [Android foreground service](https://developer.android.com/develop/background-work/services/fgs/launch), dataSync, private partial files and HTTP If-Range. See VideoTransferTest.java. |
 | Media3 | [HLS](https://developer.android.com/media/media3/exoplayer/hls) and [DASH](https://developer.android.com/media/media3/exoplayer/dash) with ExoPlayer, UI and OkHttp data source 1.6.1. AdaptiveHosts.java checks every resource before fetching. Additional grants last for one playback only. |
+| Cast and displays | [Google Cast sender](https://developers.google.com/cast/docs/android_sender/integrate) 22.2.0, Android [Presentation](https://developer.android.com/reference/android/app/Presentation) |
+| Translation | [ML Kit on-device translation](https://developers.google.com/ml-kit/language/translation/android) 17.0.3 |
+| Local parties | [WebRTC data channels](https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/createDataChannel), no ICE servers |
 | Background sync | [WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) 2.10.1, Android Keystore and the revisioned Neon library endpoint. |
 | Instrumentation | AndroidX test runner 1.6.2, JUnit extension 1.2.1. QA package has no Internet permission. |
 | Updates | [GitHub latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). ReleaseCheck.java uses a fixed public repository, signed APK filename and checksum filename. No auth token. |
@@ -33,6 +36,6 @@ node target/qa/node_modules/playwright/cli.js install chromium --only-shell
 ~~~
 
 The verifier checks signatures, bundled assets, endpoint validation, loopback
-peer transfer and five browser suites. After verification run
+peer transfer and six browser suites. After verification run
 `./mobile/android/emulator-test.ps1 -Serial emulator-5580` with your actual test
 emulator serial. See [release procedures](../ANDROID-RELEASE.md). Follow mobile/README.md for phone checks.

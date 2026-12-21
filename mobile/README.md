@@ -1,9 +1,48 @@
-# Cielata Android 0.5.8
+# Cielata Android 0.6.0 preview
+
+## Watching together
+
+On trusted Wi-Fi, open Party on two devices. Choose Host LAN party and Join
+LAN party. Share the invitation privately, paste it on the guest device, then
+return the guest reply to the host. Each viewer picks their own matching video.
+The host controls the timeline. Local WebRTC support and direct peer access
+are required. No relay is configured. Leaving the room ends the connection.
+
+Cast appears for public direct HTTPS MP4 and WebM links without query strings.
+Approve the host and confirm sharing the full URL. The receiver must be able
+to access and decode it. Stop casting from Settings. Google Play services and
+a compatible receiver are required. For HLS and DASH use Tracks > External
+display to send video to a connected presentation display, or Tracks > Audio
+language to pick an available audio track for this session.
+
+## Language, releases and community
+
+Load subtitles under More in the regular player. Choose source and target
+languages and Translate on device. Model downloads require Wi-Fi. Original
+subtitles remain available. The limit is 5,000 cues and 500,000 JSON characters.
+
+Use Remind me on movies and episodes. Adjust the local time before scheduling.
+Android controls delivery and can delay reminders. Settings lists reminders
+and lets you remove them. Search loaded title discussions by author or text,
+show your posts, sort by likes or refresh the current channel.
+
+## Profile restoration and cloud deletion
+
+Import profile backup in Settings reads a JSON export under 4 MB. Review the
+counts before creating a separate adult profile without a PIN. This requires
+a free slot and no child profiles. Restore includes saved and removed titles,
+progress, ratings, priorities, bookmarks, segment timings and selected playback
+preferences. Credentials, add-ons, sharing permissions, recent searches,
+downloads and media files are excluded.
+
+Sign in and stop both sync modes to request cloud account deletion. Confirm
+the password in Android. Only an explicit service confirmation is shown as
+deleted. Check email for further verification if requested. Local data stays.
 
 ## Native adaptive playback
 
 Select an HTTPS .m3u8 or .mpd source. Media3 selects a rendition automatically.
-Use Quality to choose an available resolution or return to Auto. Data saver
+Use Tracks > Video quality to choose an available resolution or return to Auto. Data saver
 limits the height to 720p. Track options depend on the stream and device.
 Use PiP to leave the app during playback. Back closes the native player.
 On-demand titles save positions outside private mode. Live positions are skipped.
@@ -220,7 +259,7 @@ The suite checks APK assets and signatures, Java endpoint validation, layout, ca
 
 ## Remaining Windows differences
 
-No casting, desktop integrations, LAN parties, subtitle translation or scheduled release alerts. The app uses a lightweight title forum and a catalog release list. The browser player exposes audio languages only when supported by the WebView. Profile data export is JSON. Local clearing preserves downloaded videos and the profile name. Cloud account deletion is separate and requires contacting support in this preview.
+Desktop integrations remain separate. The regular player exposes audio languages only when supported by the WebView. Local clearing preserves downloaded videos and the profile name.
 
 ## iOS source
 

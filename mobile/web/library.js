@@ -141,7 +141,7 @@ function settings(){
   panel.append(faces,option('Private session',{privateMode},'privateMode',()=>{leaveRoom();stopVideo();
     const job=read('pendingDownload',null);
     if(job)bridge?.pauseTransfer?.(job.id);
-    stopAutoSync();disablePersistent();privateMode=!privateMode;render()}),
+    stopAutoSync();disablePersistent();window.CielataCast?.stop();privateMode=!privateMode;render()}),
     el('p','Private sessions pause history and recent searches. Catalog requests still reach the provider.'));
   main.append(panel);
   household();
@@ -151,7 +151,18 @@ function settings(){
   for(const [field,label] of Object.entries({saver:'Data saver',adaptive:'Lower Smart Play quality when buffering',mini:'Keep playing while browsing',gestures:'Double-tap and swipe to seek',autoNext:'Autoplay next download',large:'Larger text',contrast:'High contrast',still:'Reduce motion',reliable:'Prioritize reliable torrents',retry:'Retry a failed stream once',autoSkip:'Auto-skip marked segments',eq:'Equalizer',dialogue:'Dialogue boost',stats:'Buffer statistics',bigSubs:'Larger subtitles'})){
     options.append(option(label,prefs,field,()=>{write('preferences',prefs);applyPrefs()}));
   }
+  if(window.CielataCast)options.append(btn('Stop casting',()=>window.CielataCast.stop()));
   downloadSettings(options);cleanupSettings(options);
+  if(!privateMode&&window.CielataTools?.remind){
+    const reminders=read('reminders',[]);
+    if(reminders.length)options.append(el('h2','Release reminders'));
+    for(const r of reminders){
+      options.append(el('p',r.name+' - '+new Date(r.when).toLocaleString()),btn('Remove reminder',()=>{
+        window.CielataTools.remind(r.id,0);
+        if(write('reminders',reminders.filter(item=>item.id!==r.id)))render(scrollY);
+      }));
+    }
+  }
   if(bridge?.startTransfer){
     options.append(option('Refresh expired download links',prefs,'refreshLinks',()=>write('preferences',prefs)),
       el('p','Ask the original provider for a new link once per download when this profile is open. Host approval still applies.'));
@@ -279,18 +290,20 @@ function profileExtras(){
       const data={name:viewer.name,library:saved,removedSaved:read("removedSaved",{}),history:historyMap,bookmarks:marks,preferences:prefs,ratings:read('ratings',{}),priority:read('priority',{}),recent:read('recent',[]),timings:read('timings',{})};
       window.CielataPlayer.exportData(JSON.stringify(data,null,2));
     }),
+    btn('Import profile backup',()=>importProfile(ask)),
     btn('Clear profile data',()=>{
       ask.replaceChildren(el('p','Clear this profile’s saved titles, history, add-ons and settings? This cannot be undone. Your name, downloads, other profiles and cloud account will stay.'),
         btn('Cancel',()=>ask.replaceChildren()),btn('Clear local data',()=>{
           stopVideo();signOut();bridge?.reset();feed=null;
-          for(const k of ['removedSaved','library','catalog','history','marks','preferences','custom','ratings','priority','recent','timings','providers','sourceFilters','lastSources','offlineCleanup'])localStorage.removeItem(key(k));
+          for(const r of read('reminders',[]))window.CielataTools?.remind(r.id,0);
+          for(const k of ['reminders','removedSaved','library','catalog','history','marks','preferences','custom','ratings','priority','recent','timings','providers','sourceFilters','lastSources','offlineCleanup'])localStorage.removeItem(key(k));
           selectViewer(viewer);
         },'primary'));
     }),ask,btn('Terms and privacy',()=>go('Legal')));
   main.append(privacy);
 }
 function legalPage(){
-  main.append(el('h1','Terms and privacy'),el('p','Android preview. Profile controls are in Settings. Local clearing preserves downloads. For cloud account deletion, contact the address in the notice. Some desktop features described below are unavailable in this build.'));
+  main.append(el('h1','Terms and privacy'),el('p','Android preview. Profile controls are in Settings. Local clearing preserves downloads. To request cloud account deletion, sign in under Settings and choose Delete cloud account. Some desktop features described below are unavailable in this build.'));
   const copy=el('article','','legal');
   let ticket=0;
   async function show(name){
@@ -310,6 +323,78 @@ function legalPage(){
 // Profile PINs gate the UI on a shared device. They do not encrypt the library.
 const familyActive=()=>profiles.some(p=>p.kid);
 const familyReady=()=>profiles.every(p=>p.kid||p.pin);
+function decodeBackup(data){
+  function check(ok){if(!ok)throw Error('Invalid profile backup')}
+  const record=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  const number=x=>Number.isFinite(x)&&x>=0;
+  const safeId=id=>typeof id==='string'&&/^(tt\d{1,16}(:\d+:\d+)?|file:.{1,512}|torrent:.{1,512})$/.test(id);
+  function title(m){
+    check(record(m)&&safeId(m.id)&&typeof m.name==='string'&&['movie','series','local'].includes(m.type));
+    const item={id:m.id,name:m.name.slice(0,512),type:m.type};
+    for(const k of ['description','releaseInfo','runtime','imdbRating'])
+      if(typeof m[k]==='string')item[k]=m[k].slice(0,4000);
+    if(Array.isArray(m.genres))item.genres=m.genres.filter(g=>typeof g==='string').slice(0,50);
+    return item;
+  }
+  function map(input,parse){
+    check(record(input));
+    return Object.fromEntries(Object.entries(input).map(([id,x])=>{
+      check(safeId(id));return [id,parse(x,id)];
+    }));
+  }
+  check(record(data)&&typeof data.name==='string'&&data.name.trim()&&Array.isArray(data.library));
+  const history=map(data.history,(h,id)=>{
+    check(record(h)&&number(h.at)&&number(h.length)&&number(h.time)&&typeof h.done==='boolean');
+    const m=title(h.m),episode=Number.isInteger(h.season)&&Number.isInteger(h.episode);
+    check(identify(m,episode?h:null)===id);
+    return {m,at:h.at,length:h.length,time:Math.min(Date.now(),h.time),done:h.done,
+      ...(episode?{season:h.season,episode:h.episode}:{})};
+  });
+  const bookmarks=map(data.bookmarks||{},entries=>{
+    check(Array.isArray(entries));
+    return entries.map(b=>{check(number(b.at)&&typeof b.label==='string');return {at:b.at,label:b.label.slice(0,60)}});
+  });
+  const prefs={};
+  for(const k of ['large','contrast','still','mini','saver','autoSkip','gestures','dialogue','bigSubs','stats'])
+    if(typeof data.preferences?.[k]==='boolean')prefs[k]=data.preferences[k];
+  const timings=map(data.timings||{},value=>{
+    check(record(value));return Object.fromEntries(Object.entries(value).filter(([k,v])=>['start','end','outro'].includes(k)&&number(v)));
+  });
+  const ratings=map(data.ratings||{},v=>{check(Number.isInteger(v)&&v>=1&&v<=5);return v});
+  const priority=map(data.priority||{},v=>{check(['Up next','Normal','Later'].includes(v));return v});
+  const removedSaved=map(data.removedSaved||{},(m,id)=>{check(m.id===id);return title(m)});
+  return {library:data.library.map(title),history,marks:bookmarks,ratings,priority,timings,removedSaved,preferences:prefs};
+}
+function importProfile(panel){
+  const owner=viewer.id;
+  const valid=()=>panel.isConnected&&!choosing&&owner===viewer.id&&!privateMode&&!viewer.kid&&!familyActive()&&profiles.length<6;
+  if(!valid())return inform('Use an adult profile outside private mode with no child profiles and a free profile slot.');
+  chooseFile('application/json,.json',async file=>{
+    try{
+      if(file.size>4000000)throw Error();
+      const data=JSON.parse(await file.text()),values=decodeBackup(data);
+      if(!valid())return;
+      const name=data.name.trim().slice(0,20)+' (import)';
+      const confirm=btn('Restore new profile',()=>{
+        if(!valid()||!confirm.isConnected)return;
+        const id=crypto.randomUUID(),keys=[];
+        try{
+          for(const [k,value] of Object.entries(values)){
+            const path=id+'.'+k;localStorage.setItem(path,JSON.stringify(value));keys.push(path);
+          }
+          if(!commitProfiles([...profiles,{id,name,avatar:profiles.length}]))throw Error();
+          panel.replaceChildren(el('p','Restored. Use Switch profile to open '+name+'.'));
+        }catch{
+          for(const path of keys)localStorage.removeItem(path);
+          inform('Free space before restoring this backup.');
+        }
+      });
+      panel.replaceChildren(el('p',name+' · '+values.library.length+' saves · '+Object.keys(values.history).length+' history entries'),
+        el('p','This creates a profile without a PIN. Downloads, providers, accounts, search history and sharing permissions stay excluded.'),
+        btn('Cancel',()=>panel.replaceChildren()),confirm);
+    }catch{if(valid())inform('Choose a valid Cielata profile JSON under 4 MB.')}
+  });
+}
 function commitProfiles(next){
   try{
     localStorage.setItem('profiles',JSON.stringify(next));

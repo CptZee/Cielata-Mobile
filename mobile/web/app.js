@@ -93,6 +93,37 @@ async function get(path,signal){
   if(cache.size>=10)cache.delete(cache.keys().next().value);
   cache.set(path,data);return data;
 }
+let pendingReminder;
+window.reminderResult=(id,allowed)=>{
+  const task=pendingReminder;
+  if(!task||task.id!==id||task.profile!==viewer.id||privateMode||choosing||viewer.kid||!allowed){
+    if(allowed)window.CielataTools.remind(id,0);
+    if(!allowed)inform('Enable Android notifications to schedule reminders');
+    return;
+  }
+  pendingReminder=null;
+  const list=read('reminders',[]);
+  if(write('reminders',[...list,task]))inform('Release reminder scheduled');
+  else window.CielataTools.remind(id,0);
+};
+function reminderButton(row,m,v){
+  if(!window.CielataTools?.remind||privateMode||viewer.kid)return;
+  const date=Date.parse(v?.released||m.released);
+  row.append(btn('Remind me',()=>{
+    const form=el('form'),input=el('input');
+    input.type='datetime-local';input.required=true;input.setAttribute('aria-label','Reminder time');
+    const day=new Date(date>Date.now()?date:Date.now()+86400000);
+    input.value=new Date(day-day.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    form.append(el('p','Local time. Android may delay alerts. Manage reminders in Settings.'),input,el('button','Schedule'),btn('Cancel',()=>form.remove()));
+    form.onsubmit=e=>{
+      e.preventDefault();const when=Date.parse(input.value);
+      if(!(when>Date.now()))return inform('Choose a future time');
+      pendingReminder={id:crypto.randomUUID(),profile:viewer.id,when,name:m.name+(v?' S'+v.season+' E'+v.episode:'')};
+      window.CielataTools.remind(pendingReminder.id,when);form.remove();
+    };
+    if(!row.querySelector('form'))row.append(form);
+  }));
+}
 function episodes(m,videos){
   const list=videos.filter(v=>Number.isInteger(v.season)&&Number.isInteger(v.episode));
   const seasons=[...new Set(list.map(v=>v.season))].sort((a,b)=>(a||999)-(b||999));
@@ -118,7 +149,7 @@ function episodes(m,videos){
       row.append(art(v.thumbnail),el('strong',v.episode+'. '+(v.title||v.name||'Episode')),el('p',v.overview||v.description||''));
       const actions=el('div','','row');
       actions.append(playButton(m,v),toggleWatch(m,v,()=>choose(s)));
-      addSources(actions,m,v);hostButton(actions,m,v);
+      addSources(actions,m,v);hostButton(actions,m,v);reminderButton(actions,m,v);
       row.classList.toggle('watched',!!historyMap[identify(m,v)]?.done);
       row.append(actions);content.append(row);
     }
@@ -140,7 +171,7 @@ function showTitle(m){
   main.append(row,hero,el('h2','Overview'),el('p',m.description||'No synopsis available.'));
   if(m.type==='movie'){
     const actions=el('div','','row');
-    actions.append(playButton(m),toggleWatch(m,null,()=>render(scrollY)));addSources(actions,m);hostButton(actions,m);main.append(actions);
+    actions.append(playButton(m),toggleWatch(m,null,()=>render(scrollY)));addSources(actions,m);hostButton(actions,m);reminderButton(actions,m);main.append(actions);
   }
   const refreshRating=ratingControls(m);
   if(enabled && m.type==='series')episodes(m,m.videos||[]);

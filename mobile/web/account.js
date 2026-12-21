@@ -22,6 +22,7 @@ function service(path,data){
     if(path==='release')account.checkRelease(id);
     else if(path==='news')account.news(id,data.variety,data.tv);
     else if(path==='login')account.login(id,data);
+    else if(path==='delete-user')account.requestDeletion(id);
     else account.call(id,path,data===undefined?'':JSON.stringify(data));
   });
 }
@@ -134,6 +135,7 @@ async function syncInBackground(){
 window.addEventListener('online',syncInBackground);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)syncInBackground()});
 function signOut(){
+  window.CielataCast?.stop();
   disablePersistent();stopAutoSync();
   leaveRoom();
   authenticated=false;
@@ -244,6 +246,18 @@ function accountPanel(){
     buttons.append(btn('Sign out',()=>{signOut();render(scrollY)}));
     message.textContent=privateMode?'Sharing is paused in private mode.':autoSync?'Automatic sync is on for this session.':'Signed in for this session. Library sharing is manual.';
     persistentControls(panel,buttons,message);
+    if(!privateMode&&account.requestDeletion)buttons.append(btn('Delete cloud account',async()=>{
+      if(autoSync||persistentSync)return inform('Stop automatic and background sync first.');
+      if(syncBusy)return inform('Wait for sync to finish.');
+      buttons.inert=true;
+      try{
+        const result=await service('delete-user');
+        if(!panel.isConnected)return;
+        if(result.deleted){signOut();render();inform('Cloud account deleted. Local profile retained.')}
+        else message.textContent='Check your email for verification. Deletion is not confirmed.';
+      }catch(e){if(panel.isConnected&&e.message)message.textContent='Deletion unconfirmed. Check your account or contact support.'}
+      finally{buttons.inert=false}
+    }));
     if(!privateMode&&!persistentSync)buttons.append(btn(autoSync?'Stop automatic sync':'Automatic sync',()=>{
       if(autoSync){stopAutoSync();render(scrollY);return}
       if(panel.querySelector('section'))return;
@@ -300,7 +314,21 @@ function discussion(m){
       }
       draw();form.append(stars,el('p','Reviews may contain spoilers.'));
     }
-    form.append(text,submit);body.replaceChildren(form,message,list);
+    const search=el('input'),order=el('select');
+    search.type='search';search.placeholder='Search posts or authors';
+    search.setAttribute('aria-label',search.placeholder);order.setAttribute('aria-label','Discussion order');
+    order.append(new Option('Recent','recent'),new Option('Most liked','likes'),new Option('My posts','mine'));
+    function filter(){
+      const rows=[...list.children],term=search.value.trim().toLowerCase();
+      rows.sort((a,b)=>order.value==='likes'?Number(b.dataset.likes)-Number(a.dataset.likes):Number(a.dataset.index)-Number(b.dataset.index));
+      for(const row of rows){
+        row.hidden=(order.value==='mine'&&row.dataset.mine!=='true')||!row.dataset.search.includes(term);
+        list.append(row);
+      }
+      message.textContent=rows.length&&!rows.some(row=>!row.hidden)?'No matching posts.':rows.length?'':'No posts yet.';
+    }
+    search.oninput=order.onchange=filter;
+    form.append(text,submit);body.replaceChildren(form,search,order,btn('Refresh posts',()=>run('list')),message,list);
     async function run(action,id){
       if(action==='post'&&(!text.value.trim()||(review&&!rating))){message.textContent='Complete your post first.';return}
       const ticket=++version;
@@ -312,6 +340,9 @@ function discussion(m){
         list.replaceChildren();
         for(const post of data.posts){
           const row=el('article','','post'),controls=el('div','','tabs');
+          row.dataset.likes=String(Number(post.likes)||0);row.dataset.mine=String(!!post.mine);
+          row.dataset.index=String(list.children.length);
+          row.dataset.search=(post.handle+' '+post.body).toLowerCase();
           row.append(el('small',(post.mine?'You':'@'+post.handle)+(review?' · '+post.score/2+'/5':'')),el('p',post.body));
           if(!review)controls.append(btn('Reply',()=>{
             replyTo=/^\[Reply #(\d+)\]\n/.exec(post.body)?.[1]||post.id;
@@ -322,7 +353,7 @@ function discussion(m){
           else controls.append(btn((post.liked?'Unlike':'Like')+' · '+post.likes,()=>run(post.liked?'unlike':'like',String(post.id))),btn('Report',()=>run('report',String(post.id))));
           row.append(controls);list.append(row);
         }
-        if(!data.posts.length)message.textContent='No posts yet.';
+        filter();
       }catch(e){message.textContent=e.message}
       finally{if(ticket===version)body.inert=false}
     }
@@ -340,6 +371,7 @@ function partyVideo(r){
 function leaveRoom(){
   const r=room;if(!r)return;
   room=null;clearTimeout(r.timer);
+  if(r.lan){if(!r.host)r.video?.pause();r.lan.close();return}
   service('room',{action:'leave',name:r.name,code:r.code}).catch(()=>{});
 }
 async function tick(r){
@@ -370,8 +402,133 @@ async function tick(r){
   }
   if(r===room)r.timer=setTimeout(()=>tick(r),r.failures?4000:1800);
 }
+// One invited peer, no relay or signaling service. Only accept local host candidates.
+function lanSignal(sdp){
+  if(/[^\x20-\x7e\r\n]|\r(?!\n)/.test(sdp))throw Error();
+  const lines=sdp.split(/\r?\n/);
+  const local=address=>/^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}$/.test(address)||
+    /^[a-z0-9-]+\.local$/i.test(address)||/^f[cd][a-f\d]{2}:[a-f\d:]+$/i.test(address);
+  if(sdp.length>16000||lines.filter(l=>l.startsWith('m=')).length!==1||
+    !lines.some(l=>l.startsWith('m=application ')&&l.endsWith(' UDP/DTLS/SCTP webrtc-datachannel')))throw Error();
+  const out=lines.filter(l=>{
+    if(!l.startsWith('a=candidate:'))return !/candidate:/i.test(l);
+    const fields=l.split(' ');
+    return fields[2]?.toLowerCase()==='udp'&&fields[7]==='host'&&local(fields[4]);
+  });
+  if(!out.some(l=>l.startsWith('a=candidate:')))throw Error();
+  return out.map(l=>l.startsWith('c=')?'c=IN IP4 0.0.0.0':l).join('\r\n');
+}
+function createLan(host){
+  if(room||privateMode||viewer.kid||choosing)return;
+  let pc;
+  try{pc=new RTCPeerConnection({iceServers:[]})}catch{return inform('Local connections unavailable')}
+  const r=room={lan:pc,host,chat:[],status:'Preparing connection...',signal:''};
+  const update=text=>{if(room===r){r.status=text;r.refresh?.()}};
+  const fail=()=>update('Connection failed. Check the code and Wi-Fi, then leave and try again.');
+  const send=payload=>{
+    if(r.channel?.readyState==='open'&&r.channel.bufferedAmount<16384)r.channel.send(JSON.stringify(payload));
+  };
+  r.send=send;
+  function attach(channel){
+    if(room!==r||r.channel||channel.label!=='cielata'){channel.close();return}
+    r.channel=channel;
+    channel.onopen=()=>{
+      if(room!==r)return;
+      r.started=true;render();
+      if(host){
+        const clock=()=>{
+          if(room!==r)return;
+          const v=r.video===playing?.video?r.video:null;
+          send({position:v?.currentTime||0,play:!!v&&!v.paused&&v.readyState>=2});
+          r.timer=setTimeout(clock,1000);
+        };
+        clock();
+      }
+    };
+    channel.onclose=()=>{
+      if(room!==r)return;
+      if(!host)r.video?.pause();
+      leaveRoom();render();inform('LAN party disconnected');
+    };
+    channel.onmessage=e=>{
+      if(room!==r||typeof e.data!=='string'||e.data.length>4096)return;
+      let msg;try{msg=JSON.parse(e.data)}catch{return}
+      if(typeof msg?.chat==='string'){
+        r.chat.push((host?'Guest: ':'Host: ')+msg.chat.slice(0,300));r.chat=r.chat.slice(-50);r.refresh?.();return;
+      }
+      const v=r.video;
+      if(host||document.hidden||!v||v!==playing?.video||!Number.isFinite(msg?.position)||v.readyState<1)return;
+      if(Math.abs(v.currentTime-msg.position)>1.5)v.currentTime=Math.max(0,Math.min(v.duration,msg.position));
+      if(msg.play===true){if(v.paused)v.play().catch(()=>{})}
+      else v.pause();
+    };
+  }
+  pc.onconnectionstatechange=()=>{
+    if(room!==r)return;
+    if(['failed','disconnected'].includes(pc.connectionState)){
+      if(!host)r.video?.pause();
+      if(pc.connectionState==='failed'){leaveRoom();render();inform('LAN connection failed')}
+    }
+  };
+  async function local(description){
+    await pc.setLocalDescription(description);
+    if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{
+      const timer=setTimeout(resolve,5000);
+      pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete'){clearTimeout(timer);resolve()}};
+    });
+    if(room!==r)return;
+    r.signal=btoa(lanSignal(pc.localDescription.sdp));
+    update(host?'Share this invitation privately and enter the reply.':'Return this reply to the host.');
+  }
+  r.accept=async code=>{
+    try{
+      if(code.length>24000)throw Error();
+      await pc.setRemoteDescription({type:host?'answer':'offer',sdp:lanSignal(atob(code.trim()))});
+      if(!host)await local(await pc.createAnswer());
+      else if(!r.started)update('Connecting...');
+    }catch{fail()}
+  };
+  if(host){attach(pc.createDataChannel('cielata'));pc.createOffer().then(local).catch(fail)}
+  else{pc.ondatachannel=e=>attach(e.channel);r.status='Paste the host invitation.'}
+  render();
+}
+function lanPanel(r){
+  const panel=el('section','','panel'),status=el('p'),box=el('textarea'),input=el('textarea');
+  panel.append(el('h2',r.host?'LAN host':'LAN guest'),status);
+  if(!r.started){
+    box.readOnly=true;box.onclick=()=>box.select();box.setAttribute('aria-label','Your LAN code');
+    input.placeholder=r.host?'Paste reply':'Paste invitation';
+    const connect=btn('Use code',()=>r.accept(input.value));
+    panel.append(box,input,connect);
+    r.refresh=()=>{
+      status.textContent=r.status;box.value=r.signal;box.hidden=!r.signal;
+      input.hidden=connect.hidden=!r.host&&!!r.signal;
+    };
+  }else{
+    const log=el('div','','chat');
+    status.textContent='Connected. Choose the same video on both devices. The host controls play, pause and seeking.';
+    input.placeholder='LAN message';input.maxLength=300;
+    panel.append(btn('Choose party video',()=>chooseFile('video/*',file=>{
+      if(room!==r||privateMode||choosing)return;
+      playFile(file,{id:'file:'+file.name+':'+file.size,name:file.name,type:'local'});
+      r.video=playing.video;if(!r.host)r.video.pause();
+    }),'primary'),log,input,btn('Send to peer',()=>{
+      const chat=input.value.trim();if(!chat)return;
+      r.send({chat});r.chat.push('You: '+chat);r.chat=r.chat.slice(-50);input.value='';r.refresh();
+    }));
+    r.refresh=()=>log.replaceChildren(...r.chat.map(text=>el('p',text)));
+  }
+  panel.append(btn('Leave LAN party',()=>{leaveRoom();render()}));main.append(panel);r.refresh();
+}
 function partyPage(){
   main.append(el('h1','Watch party'));
+  if(room?.lan){lanPanel(room);return}
+  if(!privateMode&&!room&&window.RTCPeerConnection){
+    const panel=el('section','','panel');
+    panel.append(el('h2','Local network'),el('p','Pair two viewers on trusted Wi-Fi without an account. Share codes only with the other viewer. They contain local network information. Timing and chat go directly to the peer. Each person opens their own file.'),
+      btn('Host LAN party',()=>createLan(true)),btn('Join LAN party',()=>createLan(false)));
+    main.append(panel);
+  }
   if(!authenticated||privateMode){
     main.append(el('p',privateMode?'Turn off private mode in Settings to join a party.':'Sign in from Settings to watch together.'),
       btn('Settings',()=>{tab='Settings';render()}));return;

@@ -1,5 +1,6 @@
 'use strict';
-let playing=null,adaptiveSession=null,adaptiveId=0;
+let playing=null,adaptiveSession=null,adaptiveId=0,translationId=0;
+window.translationResult=(id,result)=>playing?.translated?.(id,result);
 function startAdaptive(m,v,token,sourceKey){
   stopVideo();cancelTorrent();
   const previous=historyMap[identify(m,v)];
@@ -99,6 +100,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   }
   function close(){
     if(closed)return;
+    if(state.translated)window.CielataTools?.cancelTranslation();
     cancelRecovery();
     document.removeEventListener('visibilitychange',visibility);
     state.cancelSeek?.();clearTimeout(sleepTimer);clearTimeout(stallTimer);endScrub();clearNext();save();closed=true;context?.close();clearTimeout(hideTimer);video.pause();
@@ -257,6 +259,39 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
     },minutes*60000);
     if(!drawer.hidden)showTools();
   }
+  const languages={en:'English',es:'Spanish',fr:'French',de:'German',it:'Italian',pt:'Portuguese',ja:'Japanese',ko:'Korean',zh:'Chinese',hi:'Hindi',tl:'Tagalog',ar:'Arabic'};
+  let originalCues;
+  function translationControls(){
+    if(!cues.length||!window.CielataTools?.translate)return;
+    if(originalCues){
+      drawer.append(btn('Original subtitles',()=>{cues=originalCues;originalCues=null;update();showTools()}));return;
+    }
+    if(state.translated){
+      drawer.append(el('p','Preparing translation on this device...'),btn('Cancel translation',()=>{
+        window.CielataTools.cancelTranslation();state.translated=null;showTools();
+      }));return;
+    }
+    const select=(label,code)=>{
+      const input=el('select');input.setAttribute('aria-label',label);
+      for(const [id,name] of Object.entries(languages))input.append(new Option(name,id));
+      input.value=code;return input;
+    };
+    const from=select('Subtitle language','en'),to=select('Translate into','es');
+    drawer.append(el('h2','Translate subtitles'),el('p','Choose the original and target languages. Google language models download over Wi-Fi. Text stays on this device.'),from,to,btn('Translate on device',()=>{
+      if(from.value===to.value)return inform('Choose two different languages');
+      const ticket=++translationId,source=cues;
+      state.translated=(n,data)=>{
+        if(n!==ticket)return;
+        state.translated=null;
+        if(cues===source&&data){
+          const lines=JSON.parse(data);
+          originalCues=source;cues=source.map((c,i)=>({...c,body:lines[i]}));subtitles=true;update();
+        }else if(!data)inform('Translation unavailable. Check Wi-Fi and subtitle size.');
+        if(!drawer.hidden)showTools();
+      };
+      window.CielataTools.translate(ticket,from.value,to.value,JSON.stringify(cues.map(c=>c.body)));showTools();
+    }));
+  }
   function showTools(){
     clearNext();
     drawer.hidden=false;wake();drawer.replaceChildren(btn('Done',()=>{drawer.hidden=true;wake()},'primary'),el('h2','Playback speed'));
@@ -289,10 +324,11 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
       if(f.size>2000000)return inform('Subtitle file is too large');
       try{
         const parsed=parseSubtitles(await f.text());if(!parsed.length)throw Error();
-        cues=parsed;subtitles=true;update();showTools();
+        originalCues=null;cues=parsed;subtitles=true;update();showTools();
       }catch{inform('Cannot read subtitles')}
     })));
-    subtitleSources(drawer,m,id,parsed=>{cues=parsed;subtitles=true;update();showTools()});
+    subtitleSources(drawer,m,id,parsed=>{originalCues=null;cues=parsed;subtitles=true;update();showTools()});
+    translationControls();
     if(cues.length)drawer.append(btn(subtitles?'Turn off':'Turn on',()=>{subtitles=!subtitles;update();showTools()}));
     if(!privateMode){
       const form=el('form'),name=el('input');name.placeholder='Optional label';name.maxLength=60;

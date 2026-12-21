@@ -20,6 +20,24 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class NativeTest {
+    @Test public void publicCastLinksOnly()throws Exception{
+        assertTrue(ScreenCast.eligible(Endpoint.parse("https://example.org/video.mp4",true)));
+        assertTrue(ScreenCast.eligible(Endpoint.parse("https://example.org/movie.webm",true)));
+        assertFalse(ScreenCast.eligible(Endpoint.parse("https://example.org/stream.m3u8",true)));
+        assertFalse(ScreenCast.eligible(Endpoint.parse("https://example.org/video.mp4?token=fixture",true)));
+        assertFalse(ScreenCast.eligible(null));
+    }
+    @Test public void scheduledReminder()throws Exception{
+        Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String key=java.util.UUID.randomUUID().toString();
+        androidx.work.WorkManager manager=androidx.work.WorkManager.getInstance(ctx);
+        ReleaseReminder.schedule(ctx,key,System.currentTimeMillis()+3600000);
+        assertTrue(manager.getWorkInfosForUniqueWork("release-"+key).get(10,TimeUnit.SECONDS)
+            .stream().anyMatch(info->info.getState()==androidx.work.WorkInfo.State.ENQUEUED));
+        ReleaseReminder.schedule(ctx,key,0);
+        assertTrue(manager.getWorkInfosForUniqueWork("release-"+key).get(10,TimeUnit.SECONDS)
+            .stream().noneMatch(info->!info.getState().isFinished()));
+    }
     @Test public void retryOnlyNetworkErrors(){
         assertTrue(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED));
         assertTrue(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT));

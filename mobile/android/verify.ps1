@@ -46,7 +46,7 @@ try {
     }
     & ffmpeg.exe -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=12 -t 40 -c:v libvpx -deadline realtime -an target/mobile/fixture.webm
     if($LASTEXITCODE){throw 'Video fixture failed'}
-    foreach($test in @('test','playback-test','provider-test','account-test','family-test')){
+    foreach($test in @('test','playback-test','provider-test','account-test','family-test','features-test')){
         & node "mobile/$test.cjs"
         if($LASTEXITCODE){throw "Failed $test"}
     }

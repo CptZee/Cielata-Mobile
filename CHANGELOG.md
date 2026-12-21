@@ -1,5 +1,12 @@
 # Android release history
 
+## 0.6.0 (preview)
+
+- Cast eligible direct videos, select adaptive audio tracks and play on presentation displays.
+- Pair two local players for LAN watch parties and translate regular player subtitles on device.
+- Schedule release reminders and filter title discussions.
+- Import JSON into a new local profile and request cloud deletion with password confirmation.
+
 ## 0.5.8
 
 - Recover direct streams at the previous position and retry eligible HLS and DASH connection failures once when enabled.

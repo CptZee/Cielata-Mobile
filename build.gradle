@@ -9,8 +9,8 @@ android {
         applicationId = 'app.cielata.mobile'
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = '0.5.8'
+        versionCode = 21
+        versionName = '0.6.0'
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes.debug.applicationIdSuffix = '.qa'
@@ -33,6 +33,8 @@ android {
     packaging.jniLibs.keepDebugSymbols += ['**/libtorrent4j.so']
 }
 dependencies {
+    implementation 'com.google.mlkit:translate:17.0.3'
+    implementation 'com.google.android.gms:play-services-cast-framework:22.2.0'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     implementation files('target/mobile/torrent/libtorrent4j.jar')
