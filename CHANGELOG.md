@@ -1,5 +1,11 @@
 # Android release history
 
+## 0.5.3 (unreleased)
+
+- Approve additional HLS and DASH hosts individually for the current playback.
+- Choose how many days to keep finished offline videos. Cleanup is off by default.
+- Review scheduled removal dates in Library and keep individual files.
+
 ## 0.5.2 (unreleased)
 
 - Enter a custom download budget per profile in MiB or GiB. See remaining space and remove the limit at any time.

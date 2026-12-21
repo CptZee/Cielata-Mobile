@@ -23,7 +23,7 @@ try {
             if(!$zip.GetEntry($f)){throw "Missing $f"}
         }
     }finally{$zip.Dispose()}
-    & "$Jdk/bin/javac.exe" -d target/mobile mobile/android/Endpoint.java mobile/EndpointTest.java mobile/android/VideoTransfer.java mobile/VideoTransferTest.java
+    & "$Jdk/bin/javac.exe" -d target/mobile mobile/android/Endpoint.java mobile/android/AdaptiveHosts.java mobile/EndpointTest.java mobile/android/VideoTransfer.java mobile/VideoTransferTest.java
     if($LASTEXITCODE){throw 'Validation test failed to compile'}
     & "$Jdk/bin/java.exe" -cp target/mobile app.cielata.mobile.EndpointTest
     if($LASTEXITCODE){throw 'Endpoint test failed'}

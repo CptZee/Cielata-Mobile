@@ -122,7 +122,7 @@ function settings(){
   for(const [field,label] of Object.entries({saver:'Data saver',adaptive:'Lower Smart Play quality when buffering',mini:'Keep playing while browsing',autoNext:'Autoplay next download',large:'Larger text',contrast:'High contrast',still:'Reduce motion',reliable:'Prioritize reliable torrents',retry:'Retry a failed stream once',autoSkip:'Auto-skip marked segments',eq:'Equalizer',dialogue:'Dialogue boost',stats:'Buffer statistics',bigSubs:'Larger subtitles'})){
     options.append(option(label,prefs,field,()=>{write('preferences',prefs);applyPrefs()}));
   }
-  downloadSettings(options);
+  downloadSettings(options);cleanupSettings(options);
   if(bridge?.startTransfer){
     options.append(option('Refresh expired download links',prefs,'refreshLinks',()=>write('preferences',prefs)),
       el('p','Ask the original provider for a new link once per download when this profile is open. Host approval still applies.'));
@@ -153,7 +153,10 @@ function libraryPage(){
     main.append(btn('Clear watch history',()=>{
       const ask=el('section','','panel');
       ask.append(el('p','Clear progress and watched marks for '+viewer.name+'?'),
-        btn('Cancel',()=>ask.remove()),btn('Clear history',()=>{stopVideo();historyMap={};write('history',{});queueLibrary();localStorage.removeItem(key('lastSources'));render()},'primary'));
+        btn('Cancel',()=>ask.remove()),btn('Clear history',()=>{stopVideo();historyMap={};write('history',{});queueLibrary();localStorage.removeItem(key('lastSources'));
+          const plan=cleanupPlan();
+          if(plan)write('offlineCleanup',{days:plan.days,finished:{}});
+          render()},'primary'));
       main.append(ask);ask.scrollIntoView();
     }));
   }
@@ -223,7 +226,7 @@ function profileExtras(){
       ask.replaceChildren(el('p','Clear this profile’s saved titles, history, add-ons and settings? This cannot be undone. Your name, downloads, other profiles and cloud account will stay.'),
         btn('Cancel',()=>ask.replaceChildren()),btn('Clear local data',()=>{
           stopVideo();signOut();bridge?.reset();feed=null;
-          for(const k of ['library','catalog','history','marks','preferences','custom','ratings','priority','recent','timings','providers','sourceFilters','lastSources'])localStorage.removeItem(key(k));
+          for(const k of ['library','catalog','history','marks','preferences','custom','ratings','priority','recent','timings','providers','sourceFilters','lastSources','offlineCleanup'])localStorage.removeItem(key(k));
           selectViewer(viewer);
         },'primary'));
     }),ask,btn('Terms and privacy',()=>go('Legal')));

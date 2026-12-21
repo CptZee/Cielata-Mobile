@@ -26,6 +26,37 @@ final class AdaptivePlayer {
     private ExoPlayer player;
     private int session;
     private boolean saver;
+    private AdaptiveHosts hosts;
+    private AlertDialog hostDialog;
+    private boolean foreground;
+    void foreground(boolean visible){
+        foreground=visible;
+        if(!visible)cancelPrompt();
+    }
+    private void cancelPrompt(){
+        if(hosts!=null)hosts.cancelPrompt();
+        if(hostDialog!=null){hostDialog.dismiss();hostDialog=null;}
+    }
+    private void requestHost(String host,java.util.concurrent.CompletableFuture<Boolean> answer){
+        if(Looper.myLooper()==Looper.getMainLooper()){answer.complete(false);return;}
+        handler.post(()->{
+            if(answer.isDone()||player==null||!foreground||activity.isFinishing()||
+               activity.isDestroyed()||activity.isInPictureInPictureMode()){
+                answer.complete(false);return;
+            }
+            AlertDialog dialog=new AlertDialog.Builder(activity)
+                .setTitle("Allow another media host?")
+                .setMessage(host+"\n\nThis video uses another server. It will receive your IP address and requests for media, subtitles or playback keys. Allow it only for this playback?")
+                .setPositiveButton("Allow for this video",(d,w)->answer.complete(true))
+                .setNegativeButton("Block",(d,w)->answer.complete(false))
+                .setOnCancelListener(d->answer.complete(false)).create();
+            hostDialog=dialog;
+            answer.whenComplete((ok,error)->handler.post(()->{
+                if(hostDialog==dialog){dialog.dismiss();hostDialog=null;}
+            }));
+            dialog.show();
+        });
+    }
     private final Runnable tick=new Runnable(){
         public void run(){
             if(player==null)return;
@@ -47,7 +78,8 @@ final class AdaptivePlayer {
                 String mime=path.endsWith(".mpd")?MimeTypes.APPLICATION_MPD:
                     path.endsWith(".m3u8")?MimeTypes.APPLICATION_M3U8:null;
                 if(mime==null)throw new IOException();
-                // Pin every manifest, key, subtitle and segment to the approved origin.
+                final AdaptiveHosts policy=new AdaptiveHosts(url.getHost(),this::requestHost);
+                hosts=policy;
                 OkHttpClient http=new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
                     .dns(host->{
                         List<InetAddress> ips=Arrays.asList(InetAddress.getAllByName(host));
@@ -56,10 +88,7 @@ final class AdaptivePlayer {
                     }).build();
                 ResolvingDataSource.Factory sources=new ResolvingDataSource.Factory(
                     new OkHttpDataSource.Factory(http),spec->{
-                        try{
-                            URL next=Endpoint.parse(spec.uri.toString(),true);
-                            if(!url.getHost().equalsIgnoreCase(next.getHost()))throw new IOException();
-                        }catch(Exception e){throw new IOException("Unapproved adaptive resource");}
+                        policy.check(spec.uri.toString());
                         return spec;
                     });
                 androidx.media3.exoplayer.trackselection.DefaultTrackSelector selector=
@@ -95,7 +124,7 @@ final class AdaptivePlayer {
                 player.setMediaItem(new MediaItem.Builder().setUri(url.toString()).setMimeType(mime).build(),
                     start>0?start:C.TIME_UNSET);
                 player.prepare();player.play();handler.post(tick);
-            }catch(Exception e){if(player==null)report(true,true);else close(true);}
+            }catch(Exception e){if(player==null){if(hosts!=null)hosts.close();hosts=null;report(true,true);}else close(true);}
         });
     }
     private void button(String label,Runnable action){
@@ -130,11 +159,13 @@ final class AdaptivePlayer {
         }
         if(!activity.isDestroyed())web.evaluateJavascript("window.adaptiveProgress("+session+","+at+","+length+","+closed+","+error+")",null);
     }
-    void pip(boolean active){if(actions!=null)actions.setVisibility(active?View.GONE:View.VISIBLE);}
+    void pip(boolean active){if(active)cancelPrompt();if(actions!=null)actions.setVisibility(active?View.GONE:View.VISIBLE);}
     boolean active(){return player!=null;}
     void pause(){if(player!=null){player.pause();report(false,false);}}
     void close(boolean error){
         if(player==null)return;
+        if(hosts!=null)hosts.close();
+        hosts=null;cancelPrompt();
         handler.removeCallbacks(tick);report(true,error);
         ExoPlayer old=player;player=null;
         if(overlay!=null&&overlay.getChildAt(0) instanceof PlayerView)

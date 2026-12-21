@@ -35,8 +35,13 @@ public class SwarmTest {
       if(s.handle==null||!s.handle.havePiece(6))throw new AssertionError("Local piece verification");
       Swarm client=new Swarm(root,"peer");
       try{
-        int port=s.manager.swig().listen_port();
-        if(port<=0)throw new AssertionError("No loopback listener");
+        // Piece verification and listener startup complete independently.
+        int port=0;
+        for(int i=0;i<100&&port==0;i++){
+          port=s.manager.swig().listen_port();
+          if(port==0)Thread.sleep(100);
+        }
+        if(port<=0)throw new AssertionError("No loopback listener after 10 seconds, port="+port);
         client.connect(hash,port);
         client.select(0);
         try(InputStream stream=client.stream(0,data.length-1)){

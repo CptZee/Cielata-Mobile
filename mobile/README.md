@@ -1,4 +1,4 @@
-# Cielata Android 0.5.2
+# Cielata Android 0.5.3
 
 ## Native adaptive playback
 
@@ -8,9 +8,14 @@ limits the height to 720p. Track options depend on the stream and device.
 Use PiP to leave the app during playback. Back closes the native player.
 On-demand titles save positions outside private mode. Live positions are skipped.
 
-All manifests, captions, keys and media segments must use the approved host.
-Redirects, cross-host CDNs, custom request headers, DRM licensing, watch parties
-and offline downloads are unsupported for these adaptive sources.
+If the manifest requests another HTTPS host for captions, keys or media,
+review the hostname and choose Allow for this video or Block. Each additional
+host gets a separate decision for this playback. A refusal, a 45-second
+timeout, or more than eight additional hosts blocks the request. New hosts
+cannot be approved while the app is hidden or in PiP. Return to the full player
+and reopen the source if necessary. Redirects, custom request headers, DRM
+licensing, watch parties and offline downloads remain unsupported for these
+adaptive sources.
 
 ## Background account sync
 
@@ -59,6 +64,20 @@ must match the original HTTPS host and path with a changed query. Existing
 host approvals still apply. Older jobs and ambiguous matches may require
 cancelling the download and choosing a fresh source.
 Completed files are registered when the owning adult profile is active, even outside Library.
+
+## Automatic cleanup
+
+In Settings, choose 1 to 365 days under Automatic cleanup and tap Enable cleanup.
+The default is off. Only videos that reach the end during offline playback
+in this adult profile after enabling cleanup are scheduled. Cloud history and
+marking a title watched do not schedule files. When you next open Library
+after the deadline, the app removes eligible files from this device.
+Private sessions, kids profiles, shared videos and active playback are excluded.
+
+Choose Keep download before the deadline to cancel a scheduled removal.
+Replaying an offline video cancels its previous schedule. Finishing it starts
+a new countdown. Changing the period, disabling cleanup or clearing history
+cancels all pending cleanup dates for this profile.
 
 ## Stable updates
 

@@ -254,6 +254,74 @@ function downloadSettings(panel){
     el('small','Applies to this profile when a download starts or resumes. Existing videos stay on the device.'));
   panel.append(form);update();
 }
+const dayMillis=86400000;
+function cleanupPlan(){
+  const plan=read('offlineCleanup',null);
+  if(!plan||!Number.isInteger(plan.days)||plan.days<1||plan.days>365||!plan.finished)return null;
+  return plan;
+}
+function cleanupSettings(panel){
+  if(!bridge?.removeVideo||privateMode||viewer.kid)return;
+  const form=el('form','','storageLimit'),days=el('input'),plan=cleanupPlan();
+  days.type='number';days.min='1';days.max='365';days.required=true;
+  days.setAttribute('aria-label','Days to keep finished downloads');
+  days.value=String(plan?.days||7);
+  const label=el('label','Days to keep finished downloads');
+  label.append(days);
+  const state=el('p',plan?'On for '+plan.days+' days':'Off');
+  const actions=el('div','','row');
+  actions.append(el('button',plan?'Update cleanup':'Enable cleanup','primary'));
+  if(plan)actions.append(btn('Turn off cleanup',()=>{
+    localStorage.removeItem(key('offlineCleanup'));render(scrollY);
+  }));
+  form.append(el('h3','Automatic cleanup'),state,
+    el('small','When you open Library, delete downloads you finished on this device after the selected time. Shared videos stay. Changing the period cancels existing schedules.'),
+    label,actions);
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const n=Number(days.value);
+    if(!Number.isInteger(n)||n<1||n>365||n===plan?.days)return;
+    if(write('offlineCleanup',{days:n,finished:{}}))render(scrollY);
+  };
+  panel.append(form);
+}
+function trackOffline(name,finished){
+  if(!name||privateMode||viewer.kid||choosing)return;
+  const plan=cleanupPlan();
+  if(!plan)return;
+  if(finished){
+    const item=read('downloads',[]).find(x=>x.name===name);
+    if(!item||item.shared)return;
+    plan.finished[name]=Date.now();
+  }else{
+    if(!plan.finished[name])return;
+    delete plan.finished[name];
+  }
+  write('offlineCleanup',plan);
+}
+function cleanupDue(plan,name){
+  const time=plan?.finished[name];
+  return Number.isSafeInteger(time)&&time>0?time+plan.days*dayMillis:0;
+}
+function cleanFinishedDownloads(){
+  if(!bridge?.removeVideo||privateMode||viewer.kid||choosing||document.hidden)return;
+  const plan=cleanupPlan();
+  if(!plan)return;
+  const files=read('downloads',[]),now=Date.now();
+  let removed=0,failed=0;
+  const remaining=files.filter(item=>{
+    const due=cleanupDue(plan,item.name);
+    if(!due||due>now||item.shared||playing?.id===identify(item.m,item.v))return true;
+    if(!bridge.removeVideo(item.name)){failed++;return true}
+    delete plan.finished[item.name];removed++;return false;
+  });
+  if(removed){
+    if(!write('downloads',remaining))return;
+    write('offlineCleanup',plan);
+  }
+  if(failed)inform('Some finished downloads could not be removed.');
+  else if(removed)inform('Removed '+removed+' finished download'+(removed===1?'':'s'));
+}
 function jobTitle(job){
   return job.m.name+(job.v?' S'+job.v.season+' E'+job.v.episode:'');
 }
@@ -454,6 +522,7 @@ function pendingDownload(){
 }
 function downloads(){
   if(!bridge)return;
+  cleanFinishedDownloads();
   pendingDownload();
   const files=read('downloads',[]);
   if(!files.length)return;
@@ -480,6 +549,7 @@ function downloads(){
     search.oninput=sort.onchange=refresh;
   }
   main.append(list);
+  const plan=privateMode?null:cleanupPlan();
   for(const item of files){
     const {m,v,name}=item;
     const row=el('div','','row');
@@ -488,13 +558,22 @@ function downloads(){
         const ask=el('div','','panel');
         ask.append(el('p','Remove this download from your device?'),btn('Cancel',()=>ask.remove()),btn('Remove file',()=>{
           if(playing?.id===identify(m,v))stopVideo();
-          if(bridge.removeVideo(name)){write('downloads',files.filter(f=>f.name!==name));render(scrollY)}
+          if(bridge.removeVideo(name)){trackOffline(name,false);write('downloads',files.filter(f=>f.name!==name));render(scrollY)}
           else inform('Cannot remove download');
         }));
         row.append(ask);
       }));
     if(viewer.pin&&approvedTitles().some(item=>item.id===m.id)){
-      row.append(option('Share download with kids',item,'shared',()=>write('downloads',files)));
+      row.append(option('Share download with kids',item,'shared',()=>{
+        if(write('downloads',files)&&item.shared){
+          trackOffline(name,false);render(scrollY);
+        }
+      }));
+    }
+    const due=cleanupDue(plan,name);
+    if(due&&!item.shared){
+      row.append(el('small','Cleanup after '+new Date(due).toLocaleString()),
+        btn('Keep download',()=>{trackOffline(name,false);render(scrollY)}));
     }
     const text=[m.name,v?.title,v?'S'+v.season+' E'+v.episode:''].join(' ').toLowerCase();
     rows.push({m,v,text,row});

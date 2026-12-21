@@ -372,7 +372,10 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
       info.textContent='Up next in '+remaining+'s';
     },1000);
   }
+  const offlineName=token?.startsWith('offline/')?token.slice(8):null;
+  if(offlineName)video.addEventListener('playing',()=>trackOffline(offlineName,false));
   video.onended=()=>{
+    trackOffline(offlineName,true);
     save();wake();
     if(torrent){close();render(scrollY);inform('Playback finished · Torrent stopped');return}
     offerNext();

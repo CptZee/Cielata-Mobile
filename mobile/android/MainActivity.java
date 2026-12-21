@@ -60,7 +60,12 @@ public final class MainActivity extends Activity {
         adaptive.pip(active);
         browser.evaluateJavascript("window.pipChanged("+active+")",null);
     }
+    @Override protected void onStart() {
+        super.onStart();
+        adaptive.foreground(true);
+    }
     @Override protected void onStop() {
+        adaptive.foreground(false);
         if (!isInPictureInPictureMode()) browser.evaluateJavascript("window.pauseVideo()",null);
         if(!isInPictureInPictureMode())adaptive.pause();
         super.onStop();

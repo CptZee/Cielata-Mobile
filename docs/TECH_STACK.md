@@ -7,7 +7,7 @@ mobile/ios/project.yml before changing dependencies.
 | --- | --- |
 | Android | [WebView](https://developer.android.com/reference/android/webkit/WebView), Java 17 source with JDK 25, API 26 minimum, compile and target 36, Build Tools 36.0.0, Gradle 9.5.1 and AGP 9.0.1 |
 | Downloads | [Android foreground service](https://developer.android.com/develop/background-work/services/fgs/launch), dataSync, private partial files and HTTP If-Range. See VideoTransferTest.java. |
-| Media3 | [HLS](https://developer.android.com/media/media3/exoplayer/hls) and [DASH](https://developer.android.com/media/media3/exoplayer/dash) with ExoPlayer, UI and OkHttp data source 1.6.1. Check all hosts before fetching. |
+| Media3 | [HLS](https://developer.android.com/media/media3/exoplayer/hls) and [DASH](https://developer.android.com/media/media3/exoplayer/dash) with ExoPlayer, UI and OkHttp data source 1.6.1. AdaptiveHosts.java checks every resource before fetching. Additional grants last for one playback only. |
 | Background sync | [WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) 2.10.1, Android Keystore and the revisioned Neon library endpoint. |
 | Instrumentation | AndroidX test runner 1.6.2, JUnit extension 1.2.1. QA package has no Internet permission. |
 | Updates | [GitHub latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). ReleaseCheck.java uses a fixed public repository, signed APK filename and checksum filename. No auth token. |

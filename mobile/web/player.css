@@ -146,6 +146,8 @@ body.watching [role=status]{z-index:20}
 .storageLimit{display:grid;gap:10px;margin:18px 0;min-width:0}
 .storageLimit :is(h3,p,.row){margin:0}
 .storageLimit [aria-live]:empty{display:none}
+.storageLimit label{display:grid;gap:6px}
+.storageLimit input{border:1px solid #ffffff40;background:#0002}
 .storageLimit input,.storageLimit progress{width:100%;min-width:0}
 .storageLimit progress{accent-color:var(--accent)}
 .storageLimit input[aria-invalid=true]{outline:2px solid #ff958f}
