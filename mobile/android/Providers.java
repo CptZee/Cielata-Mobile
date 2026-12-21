@@ -125,9 +125,12 @@ final class Providers {
         return token!=null&&token.startsWith("video-")?grants.remove(token):null;
     }
     @JavascriptInterface public String downloadId(){return UUID.randomUUID().toString();}
-    @JavascriptInterface public boolean startTransfer(String id,String token){
+    @JavascriptInterface public long videoSize(String file){
+        try{return videoFile(file).length();}catch(Exception e){return 0;}
+    }
+    @JavascriptInterface public boolean startTransfer(String id,String token,long budget){
         URL target=grants.remove(token);
-        return target!=null && token.startsWith("video-") && DownloadService.begin(activity,id,target);
+        return target!=null && token.startsWith("video-") && DownloadService.begin(activity,id,target,budget);
     }
     @JavascriptInterface public String transferState(String id){
         return DownloadService.state(activity,id);

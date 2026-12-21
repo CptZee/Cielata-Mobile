@@ -10,6 +10,7 @@ mobile/ios/project.yml before changing dependencies.
 | Media3 | [HLS](https://developer.android.com/media/media3/exoplayer/hls) and [DASH](https://developer.android.com/media/media3/exoplayer/dash) with ExoPlayer, UI and OkHttp data source 1.6.1. Check all hosts before fetching. |
 | Background sync | [WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) 2.10.1, Android Keystore and the revisioned Neon library endpoint. |
 | Instrumentation | AndroidX test runner 1.6.2, JUnit extension 1.2.1. QA package has no Internet permission. |
+| Updates | [GitHub latest stable release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). ReleaseCheck.java uses a fixed public repository, signed APK filename and checksum filename. No auth token. |
 | Signing | Build Tools 36.0.0 apksigner. Run sign-release.ps1 separately from tests. |
 | Peer media | [libtorrent4j](https://github.com/aldenml/libtorrent4j) 2.1.0-39. Verify JAR hashes and Windows test DLL against the scripts. |
 | Shared UI | Plain JS, CSS and HTML. Check [media support](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement) on device. |

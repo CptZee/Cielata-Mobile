@@ -14,11 +14,12 @@ public final class DownloadService extends Service {
         return ctx.getSharedPreferences("download-states",MODE_PRIVATE);
     }
     private static boolean valid(String id){return id!=null&&id.matches("[a-f0-9-]{36}");}
-    static synchronized boolean begin(Context ctx,String id,URL url){
+    static synchronized boolean begin(Context ctx,String id,URL url,long budget){
         if(active!=null||!valid(id)||state(ctx,id).startsWith("done:"))return false;
         // Only jobs running at process loss are eligible for a recovery prompt.
         if(!records(ctx).edit().putString(id,"interrupted").commit())return false;
         active=new VideoTransfer(ctx.getFilesDir(),id);
+        active.budget=budget;
         source=url;
         try{
             ctx.startForegroundService(new Intent(ctx,DownloadService.class).putExtra("id",id));
@@ -87,7 +88,7 @@ public final class DownloadService extends Service {
                 synchronized(DownloadService.class){
                     SharedPreferences.Editor record=records(this).edit();
                     if(complete)record.remove(task.id);
-                    else record.putString(task.id,task.stopped?"paused":"failed");
+                    else record.putString(task.id,task.stopped?"paused":task.failure);
                     record.commit();
                     stopForeground(STOP_FOREGROUND_REMOVE);
                     stopSelf(startId);

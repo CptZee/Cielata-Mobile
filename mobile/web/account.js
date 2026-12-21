@@ -18,7 +18,8 @@ function service(path,data){
       if(code===401){authenticated=false;stopAutoSync();disablePersistent()}
       reject(Error(({0:'',401:'Sign in again or check your credentials.',409:'Conflicting change. Refresh before trying again.',429:'Please wait a moment and try again.',400:'Check the details you entered.'})[code]??'Could not confirm the request. Refresh before trying again.'));
     });
-    if(path==='news')account.news(id,data.variety,data.tv);
+    if(path==='release')account.checkRelease(id);
+    else if(path==='news')account.news(id,data.variety,data.tv);
     else if(path==='login')account.login(id,data);
     else account.call(id,path,data===undefined?'':JSON.stringify(data));
   });
@@ -160,6 +161,27 @@ function importSnapshot(snapshot){
   saved=next;
   if(!write('history',history))return false;
   historyMap=history;return true;
+}
+function releasePanel(){
+  if(!account?.checkRelease||privateMode||viewer.kid)return;
+  const panel=el('section','','panel'),result=el('p');
+  result.setAttribute('aria-live','polite');
+  const check=btn('Check for updates',async()=>{
+    check.disabled=true;result.textContent='Checking GitHub...';
+    try{
+      const release=await service('release');
+      if(!panel.isConnected||privateMode||choosing)return;
+      if(release==='current')result.textContent='No newer stable release is available.';
+      else{
+        result.textContent='Version '+release+' is available. ';
+        result.append(btn('View release on GitHub',()=>account.openRelease(release)));
+      }
+    }catch{result.textContent='Could not check GitHub. Try again later.'}
+    finally{check.disabled=false}
+  });
+  panel.append(el('h2','Cielata '+account.installedVersion()),
+    el('p','Checking contacts GitHub and shares your IP address. Updates are never installed automatically.'),check,result);
+  main.append(panel);
 }
 function accountPanel(){
   if(!account)return;

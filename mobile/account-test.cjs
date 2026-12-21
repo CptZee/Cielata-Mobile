@@ -22,6 +22,9 @@ const base='https://app.cielata.invalid/';
   await page.addInitScript(()=>{
     window.log=[];
     window.CielataAccount={
+      installedVersion(){return '0.5.1'},
+      checkRelease(id){window.checked=true;serviceReply(id,200,JSON.stringify(window.newVersion||'current'))},
+      openRelease(v){window.opened=v},
       persist(profile,data,wifi){localStorage.worker=JSON.stringify({profile,data,wifi});return true},
       restore(profile){return JSON.parse(localStorage.worker||'{}').profile===profile},
       syncStatus(){return localStorage.worker?'0:true:queued':''},
@@ -57,6 +60,12 @@ const base='https://app.cielata.invalid/';
       await page.waitForSelector('#viewer');
   const click=name=>page.getByRole('button',{name,exact:true}).click();
   await click('Enable Cinemeta');await click('Settings');
+  assert.equal(await page.evaluate(()=>window.checked),undefined);
+  await click('Check for updates');
+  await page.getByText('No newer stable release is available.').waitFor();
+  await page.evaluate(()=>window.newVersion='0.6.0');
+  await click('Check for updates');await click('View release on GitHub');
+  assert.equal(await page.evaluate(()=>window.opened),'0.6.0');
   await click('Sign in');
   assert.equal(await page.evaluate(()=>window.log.length),0);
   await click('Merge library');await click('Agree and merge');
@@ -68,6 +77,7 @@ const base='https://app.cielata.invalid/';
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   await page.waitForFunction(()=>window.log.length===6);
   await page.getByText('Private session',{exact:true}).click();
+  assert.equal(await page.getByText('Check for updates').count(),0);
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   assert.equal(await page.evaluate(()=>window.log.length),6);
   await page.getByText('Private session',{exact:true}).click();

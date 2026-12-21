@@ -33,6 +33,28 @@ final class Account {
         });
     }
 
+    @JavascriptInterface public String installedVersion(){
+        try{return activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName;}
+        catch(Exception e){return "";}
+    }
+    @JavascriptInterface public void checkRelease(int id){
+        int generation=epoch;
+        jobs.execute(()->{
+            try{
+                String result=ReleaseCheck.check(installedVersion());
+                reply(id,generation,200,JSONObject.quote(result));
+            }catch(Exception e){reply(id,generation,503,"");}
+        });
+    }
+    @JavascriptInterface public void openRelease(String version){
+        if(!ReleaseCheck.valid(version))return;
+        activity.runOnUiThread(()->{
+            try{
+                activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(ReleaseCheck.PAGE+"v"+version)).addCategory(android.content.Intent.CATEGORY_BROWSABLE));
+            }catch(android.content.ActivityNotFoundException e){Toast.makeText(activity,"Browser unavailable",Toast.LENGTH_SHORT).show();}
+        });
+    }
     @JavascriptInterface public void news(int id,boolean variety,boolean tv){
         int generation=epoch;
         jobs.execute(()->{

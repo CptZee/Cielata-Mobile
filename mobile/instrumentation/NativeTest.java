@@ -16,6 +16,18 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class NativeTest {
+    @Test public void stableReleases()throws Exception{
+        JSONObject release=new JSONObject("{draft:false,prerelease:false,tag_name:'v0.10.0',assets:["+
+            "{name:'Cielata-Android.apk',state:uploaded,size:10},{name:'SHA256SUMS.txt',state:uploaded,size:2}]}");
+        assertEquals("0.10.0",ReleaseCheck.parse(release,"0.9.99"));
+        assertEquals("current",ReleaseCheck.parse(release,"0.10.0"));
+        assertEquals("current",ReleaseCheck.parse(release,"1.0.0"));
+        assertFalse(ReleaseCheck.valid("1.2.3/other"));
+        release.put("prerelease",true);
+        try{ReleaseCheck.parse(release,"0.1.0");fail("preview accepted");}catch(IOException expected){}
+        release.put("prerelease",false).put("assets",new JSONArray());
+        try{ReleaseCheck.parse(release,"0.1.0");fail("missing assets accepted");}catch(IOException expected){}
+    }
     @Test public void dash()throws Exception {play("test.mpd");}
     @Test public void hls()throws Exception {play("master.m3u8");}
     private void play(String manifest)throws Exception{

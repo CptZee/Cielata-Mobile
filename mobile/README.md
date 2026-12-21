@@ -1,4 +1,4 @@
-# Cielata Android 0.5.0
+# Cielata Android 0.5.1
 
 ## Native adaptive playback
 
@@ -26,7 +26,18 @@ a new login. Local deletions do not delete cloud copies.
 
 ## Background downloads
 
-Start one direct MP4 or WebM download at a time. A foreground service keeps
+Tap Download on direct MP4 or WebM sources to start a transfer or queue another
+title. Library shows the active transfer and the waiting list. Use Move up next
+to prioritize an episode or Remove from queue to forget it. Only one transfer
+runs at a time. Completing or cancelling the active item advances the queue.
+A failed or paused item holds its place. The owning profile must be visible to
+start the next transfer and confirm host access. Queued links are encrypted.
+
+Settings > Download limit sets a profile budget for completed files and the
+prospective size of the next file. It is checked when starting or resuming.
+Lowering it never removes files. A separate device reserve keeps 256 MiB free.
+
+A foreground service keeps
 working after you leave the screen. Open Library to check progress or pause.
 After pausing, choose Resume or Cancel to discard the incomplete file. A failed
 transfer offers Retry. Switching profiles or entering private mode pauses the
@@ -37,6 +48,14 @@ downloads require Resume or Retry in Library. Download recovery does not restore
 A strong ETag and matching byte range allow resuming. A full server
 response restarts from zero. For expired links cancel and choose a fresh source.
 Completed files are registered when the owning adult profile is active, even outside Library.
+
+## Stable updates
+
+In adult profiles outside private mode, Settings > Check for updates contacts
+the public GitHub Releases API once per tap. Only a newer stable release with
+a published APK and matching checksum filename offers a browser link. No
+automatic download or installation occurs. Verify the downloaded checksum
+and signing certificate as described in ../ANDROID-RELEASE.md.
 
 ## Optional sync and playback
 

@@ -26,6 +26,12 @@ public class VideoTransferTest {
     }
     public static void main(String[] args)throws Exception{
         File root=Files.createTempDirectory(Paths.get("target/mobile"),"transfer").toFile();
+        VideoTransfer limited=new VideoTransfer(root,"limited");
+        limited.budget=5;
+        reject(limited,new Reply(200,"abcdef"));
+        if(!limited.failure.equals("limit")||limited.part.exists())throw new AssertionError("budget");
+        reject(limited,new Reply(403,""));
+        if(!limited.failure.equals("expired"))throw new AssertionError("expired link");
         for(String mode:new String[]{"resume","restart","weak"}){
             VideoTransfer task=new VideoTransfer(root,mode);
             Reply first=new Reply(200,"abc");
@@ -36,6 +42,10 @@ public class VideoTransferTest {
             if(task.percent!=(mode.equals("weak")?0:50))throw new AssertionError("restored progress");
             Reply bad=new Reply(206,"def");bad.range="bytes 0-2/6";reject(task,bad);
             bad.range="bytes 3-5/6";bad.tag="\"two\"";reject(task,bad);
+            task.budget=4;
+            reject(task,new Reply(200,"abcdef"));
+            if(!task.failure.equals("limit")||task.part.length()!=3)throw new AssertionError("kept partial");
+            task.budget=6;
             boolean resume=mode.equals("resume");
             Reply good=resume?new Reply(206,"def"):new Reply(200,"uvwxyz");
             task.copy(good);

@@ -33,9 +33,10 @@ const base='https://app.cielata.invalid/';
         window.providerResult(id,window.acceptHost?token:'');
       },
       caption(id){window.providerResult(id,'caption')},
-      downloadId(){return 'fixture'},
-      startTransfer(){window.jobState='running:35';return true},
-      transferState(){return window.jobState||'interrupted'},
+      videoSize(){return 1234},
+      downloadId(){return crypto.randomUUID()},
+      startTransfer(id,token,budget){window.activeId=id;window.budget=budget;window.jobState='running:35';return true},
+      transferState(id){return window.activeId&&window.activeId!==id?'paused':window.jobState||'interrupted'},
       pauseTransfer(){window.jobState=sessionStorage.mockTransfer='paused'},
       discardTransfer(){return true},
       removeVideo(){return true},
@@ -132,7 +133,7 @@ const base='https://app.cielata.invalid/';
     await page.setViewportSize({width,height:760});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'filter layout '+width);
   }
-  await page.screenshot({path:'target/mobile/sources.png'});
+  await page.screenshot({path:path.join(__dirname,'../target/mobile/sources.png')});
   await click('Clear filters');
   await panel.getByLabel('Source type').selectOption({label:'External'});
   await panel.getByText('Browser offer').click();
@@ -159,14 +160,27 @@ const base='https://app.cielata.invalid/';
   await click('Close');
   await click('Sources');await click('Fixture');await click('Download');
   await page.getByText(/Downloading .*manage in Library/).waitFor();
+  await page.evaluate(async()=>{
+    const m={id:'tt321',name:'Queue fixture',type:'series'};
+    for(const n of [1,2,2])await downloadVideo('https://video.example/private/'+n,m,{season:2,episode:n});
+  });
+  const queue=await page.evaluate(()=>localStorage.pendingDownload);
+  assert.equal(JSON.parse(queue).waiting.length,2);
+  assert.ok(!queue.includes('video.example'));
   const before=calls.length;
   await click('Library');
+  await click('Move up next');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.pendingDownload).waiting[0].v.episode),2);
+  await page.getByRole('button',{name:'Remove from queue'}).last().click();
   await click('Pause download');await click('Resume download');
   await page.getByText('Downloading · 35%',{exact:true}).waitFor();
   await page.evaluate(()=>window.jobState='failed');
   await click('Retry download');
   await page.getByText('Downloading · 35%',{exact:true}).waitFor();
   await page.evaluate(()=>window.jobState='done:sample.webm');
+  await page.getByRole('heading',{name:'Queue fixture S2 E2',exact:true}).waitFor();
+  await page.waitForFunction(()=>window.activeId===JSON.parse(localStorage.pendingDownload).id);
+  await click('Pause download');await click('Cancel download');
   await page.locator('.downloadList .row').getByText('Test movie').first().click();
   assert.equal(await page.evaluate(()=>localStorage.getItem('pendingDownload')),null);
   await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0);
@@ -243,6 +257,7 @@ const base='https://app.cielata.invalid/';
   await restart();
   assert.equal(await page.evaluate(()=>window.attempts),0);
   await click('Settings');
+  await page.getByLabel('Download storage limit').selectOption('2');
   await page.getByText('Recover interrupted downloads',{exact:true}).click();
   await restart();
   await page.waitForFunction(()=>window.attempts===1);
@@ -259,6 +274,7 @@ const base='https://app.cielata.invalid/';
   await restart();
   await page.waitForFunction(()=>window.jobState==='running:35');
   assert.equal(await page.evaluate(()=>window.attempts),1);
+  assert.equal(await page.evaluate(()=>window.budget),2147483648);
   await page.evaluate(()=>window.jobState='done:sample.webm');
   await page.waitForFunction(()=>!localStorage.pendingDownload);
   await click('Library');

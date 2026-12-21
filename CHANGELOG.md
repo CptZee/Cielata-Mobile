@@ -1,5 +1,12 @@
 # Android release history
 
+## 0.5.1 (unreleased)
+
+- Queue direct downloads, move an item up next and remove waiting items.
+- Set a storage limit per profile. See separate messages for unavailable links,
+  profile limits and insufficient device space.
+- Check for stable Android releases on demand from Settings.
+
 ## 0.5.0
 
 - Play same-host HLS and DASH with Media3. Choose Auto or a supported resolution.

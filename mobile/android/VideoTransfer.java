@@ -9,6 +9,8 @@ final class VideoTransfer {
     final String id;
     volatile boolean stopped;
     volatile int percent;
+    long budget=-1;
+    String failure="failed";
     VideoTransfer(File root,String id){
         this.id=id;
         part=new File(root,id+".part");
@@ -42,13 +44,15 @@ final class VideoTransfer {
             c.setRequestProperty("If-Range",tag);
         }
         int status=c.getResponseCode();
+        if(status==401||status==403||status==404||status==410){
+            failure="expired";throw new IOException();
+        }
         String mime=String.valueOf(c.getContentType()).split(";")[0].trim();
         String ext="video/webm".equalsIgnoreCase(mime)?".webm":
                    "video/mp4".equalsIgnoreCase(mime)?".mp4":null;
         long length=c.getContentLengthLong();
         String validator=c.getHeaderField("ETag");
-        if(stopped||ext==null||length<=0||length>part.getParentFile().getUsableSpace()-268435456L)
-            throw new IOException();
+        if(stopped||ext==null||length<=0)throw new IOException();
         if(status==206 && start>0){
             String range="bytes "+start+"-"+(size-1)+"/"+size;
             if(!tag.equals(validator)||!ext.equals(extension)||length!=size-start||
@@ -56,6 +60,11 @@ final class VideoTransfer {
         }else if(status==200){
             start=0;size=length;percent=0;
         }else throw new IOException();
+        if(budget>=0&&size>budget){failure="limit";throw new IOException();}
+        long reusable=start==0?part.length():0;
+        if(length-reusable>part.getParentFile().getUsableSpace()-268435456L){
+            failure="storage";throw new IOException();
+        }
         try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(part,start>0)){
             if(start==0){
                 try(DataOutputStream m=new DataOutputStream(new FileOutputStream(meta))){
