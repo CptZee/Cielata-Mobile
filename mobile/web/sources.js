@@ -330,11 +330,10 @@ function advanceDownload(job){
   if(head?.id!==job.id)return false;
   const [next,...waiting]=head.waiting||[];
   if(!next){localStorage.removeItem(key('pendingDownload'));return true}
-  if(!write('pendingDownload',{...next,waiting}))return false;
+  if(!write('pendingDownload',{...next,waiting,waitingOnline:true}))return false;
   const profile=viewer.id;
   setTimeout(()=>{
-    if(!choosing&&!viewer.kid&&!privateMode&&!document.hidden&&viewer.id===profile&&
-       read('pendingDownload',null)?.id===next.id&&!authorizingDownload)resumeDownload(next);
+    if(viewer.id===profile&&read('pendingDownload',null)?.id===next.id)watchDownload();
   },0);
   return true;
 }
@@ -379,7 +378,7 @@ function refreshedSource(streams,original,provider){
 }
 async function refreshDownload(job,automatic=false){
   const profile=viewer.id,provider=renewableProvider(job);
-  const ready=()=>!privateMode&&!choosing&&!viewer.kid&&!document.hidden&&profile===viewer.id&&
+  const ready=()=>navigator.onLine&&!privateMode&&!choosing&&!viewer.kid&&!document.hidden&&profile===viewer.id&&
     read('pendingDownload',null)?.id===job.id&&renewableProvider(job)&&
     bridge.transferState(job.id)==='expired'&&(!automatic||prefs.refreshLinks);
   if(!provider||refreshingJob||authorizingDownload||!ready())return;
@@ -408,6 +407,7 @@ async function refreshDownload(job,automatic=false){
   }finally{refreshingJob=null}
 }
 function resumeDownload(job){
+  if(!navigator.onLine)return inform('Offline. Resume this download when connected.');
   const url=bridge.open(viewer.id+':download:'+job.id,job.sealed);
   if(!url)return inform('Cancel this download and choose the source again');
   return downloadVideo(url,job.m,job.v,job);
@@ -418,6 +418,15 @@ function watchDownload(recover=false){
   if(!bridge?.transferState||choosing||viewer.kid||privateMode||document.hidden)return;
   const job=read('pendingDownload',null);
   if(!job)return;
+  if(job.waitingOnline){
+    if(navigator.onLine&&!authorizingDownload){
+      // Consume the request before host approval so a refusal cannot prompt again.
+      if(!write('pendingDownload',{...job,waitingOnline:false}))return;
+      if(tab==='Library'&&!detail)render(scrollY);
+      resumeDownload(job);
+    }
+    return;
+  }
   const [state,name]=bridge.transferState(job.id).split(':');
   if(state==='done'){
     if(finishDownload(job,name)&&tab==='Library'&&!detail)render(scrollY);
@@ -425,7 +434,7 @@ function watchDownload(recover=false){
     downloadWatch=setTimeout(()=>watchDownload(),2000);
   }else if(state==='expired'&&prefs.refreshLinks&&!job.refreshTried){
     refreshDownload(job,true);
-  }else if(state==='interrupted'&&recover&&prefs.recoverDownloads&&
+  }else if(state==='interrupted'&&navigator.onLine&&recover&&prefs.recoverDownloads&&
            !authorizingDownload&&!recoveryPrompts.has(job.id)){
     recoveryPrompts.add(job.id);
     // Consume this attempt before asking so a refusal cannot loop on relaunch.
@@ -433,18 +442,29 @@ function watchDownload(recover=false){
     resumeDownload(job);
   }
 }
-document.addEventListener('visibilitychange',()=>watchDownload(true));
+let refreshVisibleTransfer;
+function resumeMonitoring(){
+  watchDownload(true);
+  if(!document.hidden)refreshVisibleTransfer?.();
+}
+document.addEventListener('visibilitychange',resumeMonitoring);
+window.addEventListener('online',resumeMonitoring);
 async function downloadVideo(url,m,v,job=null,provider=null){
   if(authorizingDownload)return;
   if(choosing||privateMode||viewer.kid)return;
   const head=read('pendingDownload',null);
-  if(!job&&head){
-    const list=head.waiting||[];
-    if([head,...list].some(x=>identify(x.m,x.v)===identify(m,v)))return inform('Already in downloads');
+  if(!job&&(head||!navigator.onLine)){
+    const list=head?.waiting||[];
+    if(head&&[head,...list].some(x=>identify(x.m,x.v)===identify(m,v)))return inform('Already in downloads');
     const id=bridge.downloadId(),sealed=bridge.seal(viewer.id+':download:'+id,url);
     if(!sealed)return inform('Could not save download details');
     const episode=v?{season:v.season,episode:v.episode,title:v.title||v.name}:null;
-    list.push({id,sealed,m:compact(m),v:episode,provider});
+    const entry={id,sealed,m:compact(m),v:episode,provider};
+    if(!head){
+      if(write('pendingDownload',{...entry,waitingOnline:true}))inform('Queued until you reconnect');
+      return;
+    }
+    list.push(entry);
     if(write('pendingDownload',{...head,waiting:list}))inform('Queued in Library');
     return;
   }
@@ -452,7 +472,7 @@ async function downloadVideo(url,m,v,job=null,provider=null){
   authorizingDownload=true;
   try{
     const token=await authorize(url,true);
-    if(profile!==viewer.id||choosing||privateMode||viewer.kid||
+    if(profile!==viewer.id||choosing||privateMode||viewer.kid||document.hidden||
        (job&&read('pendingDownload',null)?.id!==job.id)){
       bridge.release(token);return;
     }
@@ -483,10 +503,11 @@ function pendingDownload(){
   panel.append(el('h2',jobTitle(job)),status,controls);main.append(panel);
   const profile=viewer.id;
   let last='',timer;
+  refreshVisibleTransfer=refresh;
   function refresh(){
     clearTimeout(timer);
-    if(!panel.isConnected||profile!==viewer.id||privateMode||choosing)return;
-    const [state,value]=bridge.transferState(job.id).split(':');
+    if(!panel.isConnected||profile!==viewer.id||privateMode||choosing||document.hidden)return;
+    const [state,value]=job.waitingOnline?['waiting']:bridge.transferState(job.id).split(':');
     if(state==='done'){
       if(!finishDownload(job,value)){
         status.textContent='Free device storage and reopen Library to finish saving.';return;
@@ -495,7 +516,8 @@ function pendingDownload(){
       if(last)render(scrollY);
       return;
     }
-    status.textContent=state==='running'?'Downloading · '+value+'%':
+    status.textContent=state==='waiting'?(navigator.onLine?'Waiting for approval':'Queued until you reconnect'):
+      state==='running'?'Downloading · '+value+'%':
       state==='pausing'?'Pausing…':state==='paused'?'Download paused':
       state==='limit'?'Download exceeds your profile limit. Change it in Settings or remove a video.':
       state==='storage'?'Not enough device storage. Free space before retrying.':
@@ -507,7 +529,7 @@ function pendingDownload(){
       else if(state!=='pausing'){
         if(state==='expired'&&renewableProvider(job)){
           controls.append(btn('Refresh link',()=>refreshDownload(job),'primary'));
-        }else controls.append(btn(state==='failed'?'Retry download':'Resume download',()=>resumeDownload(job),'primary'));
+        }else if(state!=='waiting')controls.append(btn(state==='failed'?'Retry download':'Resume download',()=>resumeDownload(job),'primary'));
         controls.append(btn('Cancel download',()=>{
           if(!bridge.discardTransfer(job.id))return inform('Cannot discard download');
           if(advanceDownload(job))render(scrollY);
@@ -521,6 +543,7 @@ function pendingDownload(){
   if(panel.isConnected)queueControls(job);
 }
 function downloads(){
+  refreshVisibleTransfer=null;
   if(!bridge)return;
   cleanFinishedDownloads();
   pendingDownload();

@@ -20,6 +20,13 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class NativeTest {
+    @Test public void retryOnlyNetworkErrors(){
+        assertTrue(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED));
+        assertTrue(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT));
+        assertFalse(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS));
+        assertFalse(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_DECODING_FAILED));
+        assertFalse(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_IO_UNSPECIFIED));
+    }
     @Test public void stableReleases()throws Exception{
         JSONObject release=new JSONObject("{draft:false,prerelease:false,tag_name:'v0.10.0',assets:["+
             "{name:'Cielata-Android.apk',state:uploaded,size:10},{name:'SHA256SUMS.txt',state:uploaded,size:2}]}");

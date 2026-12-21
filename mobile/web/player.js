@@ -5,21 +5,23 @@ function startAdaptive(m,v,token,sourceKey){
   const previous=historyMap[identify(m,v)];
   const start=previous&&!previous.done?Math.floor(previous.at*1000):0;
   adaptiveSession={id:++adaptiveId,m,v,profile:viewer.id,sourceKey,hidden:privateMode};
-  window.CielataAdaptive.open(adaptiveId,token,start,!!prefs.saver,prefs.audio||'en',!!prefs.gestures);
+  window.CielataAdaptive.open(adaptiveId,token,start,!!prefs.saver,prefs.audio||'en',!!prefs.gestures,!!prefs.retry);
 }
 window.adaptiveProgress=(id,at,length,closed,error)=>{
   const s=adaptiveSession;
   if(!s||id!==s.id)return;
   if(closed)adaptiveSession=null;
   if(choosing||viewer.id!==s.profile)return;
-  if(!s.hidden&&!privateMode&&at>0&&length>0){
+  if(!s.hidden&&!privateMode&&at>0&&length>0&&s.lastAt!==at){
+    s.lastAt=at;
     remember(s.m,s.v,at/1000,length/1000,at>=length*.95);
     if(s.sourceKey){
       const last=read('lastSources',{});last[identify(s.m,s.v)]=s.sourceKey;
       write('lastSources',last);s.sourceKey=null;
     }
   }
-  if(error)inform('Adaptive playback unavailable. Try another source on the approved host.');
+  if(error==='network')inform('Connection lost. Reopen the stream when online.');
+  else if(error)inform('Adaptive playback unavailable. Try another source on the approved host.');
 };
 const clock=t=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t)%60].map(n=>String(n).padStart(2,'0')).join(':');
 function chooseFile(accept,done){
@@ -46,7 +48,7 @@ function playerBack(){
   if(prefs.mini)playing.minimize();else stopVideo();
   return true;
 }
-window.pauseVideo=()=>playing?.video.pause();
+window.pauseVideo=()=>playing?.suspend();
 window.pipUnavailable=()=>inform('Picture-in-picture is unavailable');
 window.pipChanged=active=>{playing?.cancelSeek?.();playing?.box.classList.toggle('pip',active)};
 function parseSubtitles(text){
@@ -76,7 +78,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   const peers=el('small','','peerStats');
   function syncStats(){
     peers.textContent='';
-    if(torrent)torrents.statistics?.(token.slice(6),!!prefs.stats);
+    if(torrent)torrents.statistics?.(token.slice(6),!!prefs.stats&&!document.hidden);
   }
   state.peerStats=(key,data)=>{
     if(!torrent||!prefs.stats||token!=='swarm/'+key)return;
@@ -86,12 +88,19 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   };
   syncStats();
   const native=()=>window.CielataPlayer?.state(!closed&&!video.paused,!closed&&!state.mini);
+  let lastSaved;
   function save(){
     if(!Number.isFinite(video.duration)||video.currentTime<=0)return;
-    remember(m,v,video.currentTime,video.duration,video.ended||video.currentTime/video.duration>=.95);
+    const done=video.ended||video.currentTime/video.duration>=.95;
+    const checkpoint=[video.currentTime,video.duration,done].join('/');
+    if(checkpoint===lastSaved)return;
+    lastSaved=checkpoint;
+    remember(m,v,video.currentTime,video.duration,done);
   }
   function close(){
     if(closed)return;
+    cancelRecovery();
+    document.removeEventListener('visibilitychange',visibility);
     state.cancelSeek?.();clearTimeout(sleepTimer);clearTimeout(stallTimer);endScrub();clearNext();save();closed=true;context?.close();clearTimeout(hideTimer);video.pause();
     video.removeAttribute('src');video.load();if(torrent)torrents.stop(token.slice(6));else if(token)bridge.release(token);else URL.revokeObjectURL(url);
     box.remove();document.body.classList.remove('watching');playing=null;native();
@@ -107,8 +116,15 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
     if(pointer===null&&!video.paused&&!state.mini&&drawer.hidden)hideTimer=setTimeout(()=>box.classList.add('idle'),3500);
   }
   function seekTo(t){if(Number.isFinite(video.duration)){video.currentTime=Math.max(0,Math.min(t,video.duration));wake()}}
-  function start(){video.play().catch(()=>{if(!closed)message.textContent='Tap Play or choose a compatible video file.'})}
-  function toggle(){if(video.paused)start();else video.pause()}
+  function start(){
+    video.play().catch(e=>{
+      if(!closed&&!video.error&&e.name!=='AbortError')message.textContent='Tap Play or choose a compatible video file.';
+    });
+  }
+  function toggle(){
+    if(failed){retryStream();return}
+    if(video.paused)start();else video.pause();
+  }
   const skip=btn('Skip',()=>{if(skip.to)seekTo(skip.to)},'skip');
   skip.hidden=true;
   const timings=read('timings',{}),ranges=timings[id]||{};
@@ -237,7 +253,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
       if(closed)return;
       setSleep(0);clearNext();
       if(torrent){close();render(scrollY);inform('Sleep timer stopped the torrent');return}
-      video.pause();save();wake();message.textContent='Sleep timer finished';
+      state.suspend();save();wake();message.textContent='Sleep timer finished';
     },minutes*60000);
     if(!drawer.hidden)showTools();
   }
@@ -322,9 +338,20 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
     if(!Number.isFinite(duration))return;
     seek.max=duration;if(pointer===null)seek.value=now;
     let ahead=0;
-    for(let i=0;i<video.buffered.length;i++)if(video.buffered.start(i)<=now&&video.buffered.end(i)>=now)ahead=video.buffered.end(i)-now;
+    if(prefs.stats){
+      const buffered=video.buffered;
+      for(let i=0;i<buffered.length;i++){
+        if(buffered.start(i)<=now&&buffered.end(i)>=now){ahead=buffered.end(i)-now;break}
+      }
+    }
     time.textContent=clock(now)+' / '+clock(duration)+(prefs.stats?' · '+Math.round(ahead)+'s buffered':'');
-    caption.textContent=subtitles?cues.filter(c=>c.a<=now-offset&&c.b>now-offset).map(c=>c.body).join('\n'):'';
+    const lines=[];
+    if(subtitles)for(const cue of cues){
+      if(cue.a>now-offset)break;
+      if(cue.b>now-offset)lines.push(cue.body);
+    }
+    const text=lines.join('\n');
+    if(caption.textContent!==text)caption.textContent=text;
     const intro=now>=(ranges.start||0)&&now<ranges.end&&ranges.end<duration;
     const outro=now>=ranges.outro&&now<duration-.05;
     skip.hidden=!(intro||outro);
@@ -344,13 +371,59 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
     update();
   };
   video.ontimeupdate=update;
+  let failed=false,recoveryTimer;
+  function cancelRecovery(){
+    clearTimeout(recoveryTimer);
+    window.removeEventListener('online',recover);
+  }
+  function visibility(){
+    if(torrent&&prefs.stats)syncStats();
+    if(document.hidden&&failed)stopRetry();
+  }
+  document.addEventListener('visibilitychange',visibility);
+  function stopRetry(){
+    cancelRecovery();
+    if(failed)message.textContent='Stream interrupted. Tap Retry to resume.';
+  }
+  state.suspend=()=>{stopRetry();video.pause()};
+  function retryStream(){
+    if(closed||playing!==state||!failed||choosing||document.hidden||room)return;
+    if(!navigator.onLine){message.textContent='Offline. Tap Retry when connected.';return}
+    cancelRecovery();
+    failed=false;retried=true;pause.textContent='Play';
+    message.textContent='Reconnecting...';
+    video.load();start();
+  }
+  function recover(){
+    cancelRecovery();
+    if(!failed||!prefs.retry||retried||room||document.hidden||closed)return;
+    if(!navigator.onLine){
+      message.textContent='Offline. Waiting for a connection to retry.';
+      window.addEventListener('online',recover,{once:true});
+      return;
+    }
+    message.textContent='Connection interrupted. Retrying shortly.';
+    recoveryTimer=setTimeout(()=>{
+      if(!navigator.onLine){recover();return}
+      if(!room&&prefs.retry)retryStream();else stopRetry();
+    },2000);
+  }
   video.onerror=()=>{
     if(closed)return;
-    if(token?.startsWith('video-')&&prefs.retry&&!retried&&[2,4].includes(video.error?.code)){
-      retried=true;retryPosition=video.currentTime||0;video.load();start();return;
+    cancelRecovery();clearTimeout(stallTimer);stallTimer=null;
+    const code=video.error?.code;
+    if(token?.startsWith('video-')&&!room&&[2,4].includes(code)){
+      retryPosition=retryPosition??(video.currentTime||(!previous?.done&&previous?.at)||0);
+      failed=true;video.pause();pause.textContent='Retry';wake();
+      message.textContent=code===2?'Connection interrupted. Retry or change source.':
+        'Stream unavailable or unsupported. Retry or change source.';
+      if(code===2||!navigator.onLine)recover();
+      return;
     }
     if(torrent){torrents.stop(token.slice(6));message.textContent='Torrent stalled or unsupported codec. Close and try another source.';wake();return}
-    message.textContent='Unable to play. Try a direct MP4 with H.264 and AAC or another source.';
+    message.textContent=code===3?'Video decoding failed. Try another format.':
+      offlineName?'Cannot read this download. Check the file or download it again.':
+      'Unable to play. Try a direct MP4 with H.264 and AAC or another source.';
     wake();
   };
   const upcoming=el('section','','upcoming');
@@ -405,7 +478,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   video.onseeking=clearNext;
   const pause=btn('Play',toggle,'primary');
   video.onplay=()=>{clearNext();pause.textContent='Pause';message.textContent='';wake();native()};
-  video.onpause=()=>{pause.textContent='Play';if(!closed){save();wake();native()}};
+  video.onpause=()=>{pause.textContent=failed?'Retry':'Play';if(!closed){save();wake();native()}};
   top.append(btn('‹ Back',()=>{playerBack();render(scrollY)}),el('strong',label),btn('Close',()=>{close();render(scrollY)}));
   seek.type='range';seek.min=0;seek.step=.1;seek.value=0;seek.setAttribute('aria-label','Playback position');
   let pointer=null,frame=null;
@@ -512,7 +585,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   }
   if(variants.length){
     let switching=false;
-    const canSwitch=()=>!closed&&!room&&!video.paused&&!video.seeking&&!video.ended&&
+    const canSwitch=()=>!closed&&!failed&&navigator.onLine&&!document.hidden&&!room&&!video.paused&&!video.seeking&&!video.ended&&
       prefs.adaptive&&playing===state;
     video.onwaiting=()=>{
       if(!canSwitch()||switching||!variants.length||stallTimer)return;

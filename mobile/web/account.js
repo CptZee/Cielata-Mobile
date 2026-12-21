@@ -36,9 +36,9 @@ function restorePersistent(){
   persistentSync=account.restore(viewer.id);
   if(persistentSync){authenticated=true;readWorkerResult()}
 }
-function readWorkerResult(){
+function readWorkerResult(currentStatus){
   if(!persistentSync||choosing||viewer.kid||privateMode)return;
-  const status=account.syncStatus(viewer.id);
+  const status=currentStatus??account.syncStatus(viewer.id);
   if(!status){persistentSync=false;authenticated=false;return}
   const time=Number(status.split(':')[0]);
   if(time>lastImport){
@@ -55,22 +55,27 @@ function queueLibrary(now=false){
   if(!queued)inform('Unable to queue library sync');
   return queued;
 }
+let refreshSyncStatus;
 function persistentControls(panel,buttons,message){
+  refreshSyncStatus=null;
   if(!account.persist||privateMode)return;
   if(persistentSync){
+    let timer;
     const update=()=>{
-      if(!panel.isConnected||!persistentSync)return;
+      clearTimeout(timer);
+      if(!panel.isConnected||!persistentSync||document.hidden)return;
       const status=account.syncStatus(viewer.id);
       if(!status){persistentSync=false;authenticated=false;render(scrollY);return}
       const [time,wifi,state]=status.split(':');
       message.textContent='Background sync '+state+' · '+(wifi==='true'?'Unmetered only':'Any connection')+
         ' · '+(Number(time)?'Last synced '+new Date(Number(time)).toLocaleString():'Waiting for first sync');
-      readWorkerResult();
-      setTimeout(update,3000);
+      readWorkerResult(status);
+      timer=setTimeout(update,3000);
     };
     buttons.append(btn('Sync now',()=>{if(queueLibrary(true))inform('Sync queued')}),
       btn('Stop background sync',()=>{disablePersistent();render(scrollY)}));
-    setTimeout(update,0);return;
+    refreshSyncStatus=update;
+    timer=setTimeout(update,0);return;
   }
   buttons.append(btn('Background sync',()=>{
     if(panel.querySelector('section'))return;
@@ -87,7 +92,7 @@ function persistentControls(panel,buttons,message){
   }));
 }
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden)queueLibrary();else readWorkerResult();
+  if(document.hidden)queueLibrary();else{readWorkerResult();refreshSyncStatus?.()}
 });
 let autoSync=false,syncEpoch=0,syncBusy=false,syncTimer;
 function stopAutoSync(){

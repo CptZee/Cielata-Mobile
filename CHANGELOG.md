@@ -1,5 +1,11 @@
 # Android release history
 
+## 0.5.8 (unreleased)
+
+- Recover direct streams at the previous position and retry eligible HLS and DASH connection failures once when enabled.
+- Reduce repeated progress writes, background status checks and subtitle updates.
+- Queue download requests offline and open Library from failed catalog pages.
+
 ## 0.5.7 (unreleased)
 
 - Retry library merges once against the latest cloud revision after a conflict.

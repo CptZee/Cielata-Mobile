@@ -85,6 +85,7 @@ function consent(){
 async function get(path,signal){
   if(!enabled)throw Error();
   if(cache.has(path))return cache.get(path);
+  if(!navigator.onLine)throw Error();
   const res=await fetch('https://v3-cinemeta.strem.io/'+path+'.json',{signal,credentials:'omit'});
   if(!res.ok)throw Error();
   const data=await res.json();
@@ -209,7 +210,7 @@ async function render(y=0){
       featured.append(art(first.background||first.poster),el('small','FEATURED  ·  '+summary(first)),el('strong',first.name),el('span','View details  ›','primary'));
       main.append(featured);
     }
-    if(!searching&&mode==='All'){newsPage(main,true);continueWatching()}
+    if(!searching&&mode==='All'){if(navigator.onLine)newsPage(main,true);continueWatching()}
     if(searching)filterResults(movies,series);else recommend(movies,series);
     if(results.some(r=>r.status==='rejected'))throw Error();
     if(!first)main.append(el('p','No titles found.'));
@@ -217,7 +218,9 @@ async function render(y=0){
     if(current!==request)return;
     loading.remove();
     if(detail){main.replaceChildren();showTitle(detail)}
-    main.append(el('p','Couldn’t load the catalog. Check your connection.'),btn('Retry',()=>render()));
+    const note=el('p',navigator.onLine?'Could not load the catalog. Check your connection.':
+      'Offline. You can still play downloads and local files.');
+    main.append(note,btn('Retry',()=>render()),btn('Open library',()=>go('Library')));
   }finally{
     clearTimeout(timeout);
     if(current===request&&y)requestAnimationFrame(()=>{if(current===request)window.scrollTo(0,y)});

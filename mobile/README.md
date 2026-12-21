@@ -1,4 +1,4 @@
-# Cielata Android 0.5.7
+# Cielata Android 0.5.8
 
 ## Native adaptive playback
 
@@ -32,6 +32,20 @@ Open Library > Review removed titles to restore one. With both sync modes
 off, sign in and review a cloud save separately before removing it.
 Other devices can add it again. History and playback positions remain.
 
+## Playback recovery and battery use
+
+Enable Retry a failed stream once under Settings to allow one extra attempt
+after a connection error. Direct streams wait for connectivity and retry
+after two seconds in the foreground. Tap Retry to try the approved stream
+manually from the last position. Leaving the app or the sleep timer expiring
+cancels pending automatic retries. Watch parties manage playback separately.
+
+HLS and DASH can retry one connection failure or timeout while playing in
+the foreground. HTTP errors and decoding failures require a source review.
+The native player stops periodic progress reports when playback stops.
+Download and sync panels suspend status checks while the app is hidden.
+Android background work still follows your selected network settings.
+
 ## Device diagnostics
 
 In an adult profile outside private mode, open Settings > Show diagnostics.
@@ -56,6 +70,12 @@ and skips autoplay with a timer set. Torrent playback stops at expiry.
 Timers apply to the current player only and are unavailable during parties.
 
 ## Background downloads
+
+When offline, use Open library on a failed catalog page to reach downloads.
+If an already loaded source is selected for download offline, its encrypted
+link waits in Library. Reconnecting with the owning profile visible allows
+one attempt through normal host approval. If declined, use Resume download.
+Private sessions, hidden profiles and manually paused jobs stay paused.
 
 Tap Download on direct MP4 or WebM sources to start a transfer or queue another
 title. Library shows the active transfer and the waiting list. Use Move up next

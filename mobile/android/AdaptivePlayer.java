@@ -60,7 +60,7 @@ final class AdaptivePlayer {
     }
     private final Runnable tick=new Runnable(){
         public void run(){
-            if(player==null)return;
+            if(player==null||!player.isPlaying())return;
             report(false,false);
             handler.postDelayed(this,5000);
         }
@@ -68,7 +68,7 @@ final class AdaptivePlayer {
     AdaptivePlayer(MainActivity activity,WebView web,Providers providers){
         this.activity=activity;this.web=web;this.providers=providers;
     }
-    @JavascriptInterface public void open(int id,String token,long start,boolean dataSaver,String language,boolean gestures){
+    @JavascriptInterface public void open(int id,String token,long start,boolean dataSaver,String language,boolean gestures,boolean retry){
         URL url=providers.takeMedia(token);
         activity.runOnUiThread(()->{
             if(activity.isDestroyed())return;
@@ -124,15 +124,35 @@ final class AdaptivePlayer {
                 activity.addContentView(overlay,new ViewGroup.LayoutParams(-1,-1));
                 final ExoPlayer owner=player;
                 player.addListener(new Player.Listener(){
-                    public void onPlayerError(PlaybackException e){if(player==owner)close(true);}
-                    public void onIsPlayingChanged(boolean playing){if(player==owner)overlay.setKeepScreenOn(playing);}
+                    private boolean retried;
+                    public void onPlayerError(PlaybackException e){
+                        if(player!=owner)return;
+                        boolean network=networkFailure(e.errorCode);
+                        if(network&&retry&&!retried&&foreground&&owner.getPlayWhenReady()){
+                            retried=true;
+                            handler.post(()->{
+                                if(player!=owner)return;
+                                if(foreground&&owner.getPlayWhenReady())owner.prepare();
+                                else close(true,true);
+                            });
+                            return;
+                        }
+                        close(true,network);
+                    }
+                    public void onIsPlayingChanged(boolean playing){
+                        if(player!=owner)return;
+                        overlay.setKeepScreenOn(playing);
+                        handler.removeCallbacks(tick);
+                        if(playing)handler.postDelayed(tick,5000);
+                        else report(false,false);
+                    }
                     public void onPlaybackStateChanged(int state){
                         if(player==owner&&state==Player.STATE_ENDED)close(false);
                     }
                 });
                 player.setMediaItem(new MediaItem.Builder().setUri(url.toString()).setMimeType(mime).build(),
                     start>0?start:C.TIME_UNSET);
-                player.prepare();player.play();handler.post(tick);
+                player.prepare();player.play();
             }catch(Exception e){if(player==null){if(hosts!=null)hosts.close();hosts=null;report(true,true);}else close(true);}
         });
     }
@@ -176,21 +196,27 @@ final class AdaptivePlayer {
             owner.setTrackSelectionParameters(builder.build());
         }).show();
     }
-    private void report(boolean closed,boolean error){
+    static boolean networkFailure(int code){
+        return code==PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED||
+            code==PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT;
+    }
+    private void report(boolean closed,boolean error){report(closed,error,false);}
+    private void report(boolean closed,boolean error,boolean network){
         long at=0,length=0;
         if(player!=null&&!player.isCurrentMediaItemLive()&&player.getDuration()>0){
             at=player.getCurrentPosition();length=player.getDuration();
         }
-        if(!activity.isDestroyed())web.evaluateJavascript("window.adaptiveProgress("+session+","+at+","+length+","+closed+","+error+")",null);
+        if(!activity.isDestroyed())web.evaluateJavascript("window.adaptiveProgress("+session+","+at+","+length+","+closed+","+(network?"'network'":Boolean.toString(error))+")",null);
     }
     void pip(boolean active){if(active){cancelPrompt();if(seek!=null)seek.reset();}if(actions!=null)actions.setVisibility(active?View.GONE:View.VISIBLE);}
     boolean active(){return player!=null;}
-    void pause(){if(player!=null){player.pause();report(false,false);}}
-    void close(boolean error){
+    void pause(){if(player!=null)player.pause();}
+    void close(boolean error){close(error,false);}
+    private void close(boolean error,boolean network){
         if(player==null)return;
         if(hosts!=null)hosts.close();
         hosts=null;cancelPrompt();
-        handler.removeCallbacks(sleep);sleepUntil=0;handler.removeCallbacks(tick);report(true,error);
+        handler.removeCallbacks(sleep);sleepUntil=0;handler.removeCallbacks(tick);report(true,error,network);
         if(seek!=null){seek.reset();seek=null;}
         ExoPlayer old=player;player=null;
         if(overlay!=null&&overlay.getChildAt(0) instanceof PlayerView)
