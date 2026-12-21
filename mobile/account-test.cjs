@@ -182,6 +182,18 @@ const base='https://app.cielata.invalid/';
   assert.ok(await page.evaluate(()=>saved.some(m=>m.id==='tt234')));
   await click('Settings');await click('Sign out');
   await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  await click('Sign in');
+  const interrupted=await page.evaluate(async()=>{
+    const before=localStorage.library;
+    let calls=0;
+    account.call=(id,path,body)=>serviceReply(id,++calls===1?503:401,'');
+    const results=[];
+    for(let n=0;n<2;n++){
+      try{await syncLibrary()}catch{results.push([authenticated,syncBusy,before===localStorage.library])}
+    }
+    return results;
+  });
+  assert.deepEqual(interrupted,[[true,false,true],[false,false,true]]);
   assert.deepEqual(errors,[]);
   console.log('Mock sign-in, manual sync, ratings, reviews, hosting and joining passed');
  }finally{await browser.close()}

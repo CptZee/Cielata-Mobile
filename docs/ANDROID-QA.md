@@ -1,4 +1,23 @@
-# Android 0.5.0 validation
+# Android 0.5.8 validation
+
+Build 20 passed the Windows verifier and eight Android emulator tests.
+Production signing verified the pinned APK and AAB certificate. The installed
+APK SHA-256 was 727FC48885007295CE49EFD2925D65FA32062B2F12F5D074201ED0D83CBCBD96.
+
+| Scenario | Result |
+| --- | --- |
+| Upgrade from the GitHub 0.5.0 APK, matched by SHA-256 | In-place install and cold start passed. UID, first installation time, avatar, Data saver and Reduce motion retained. |
+| Reboot | Enqueued on the offline QA package, rebooted Android, confirmed encrypted test session and pending unique work after boot. |
+| Interruption and expiry | Mock 503 retained the session and library. Mock 401 invalidated the session without replacing the local library. |
+| Offline playback and transfers | Browser fixtures covered reconnect, manual retry, approval refusal, private mode and queue recovery. |
+| HLS and DASH | Local two-resolution fixtures exercised playback, gestures and cancellation. |
+| Concurrent changes | Revision conflict fixtures covered fresh merges, retry limits and cancellation. |
+
+No live accounts, physical devices or real receivers were used. Live multi-device
+delivery, production session expiry, downloaded file and PIN retention during
+upgrade, battery measurements and the hardware checks below remain unverified.
+
+## Android 0.5.0 validation
 
 Build 12 was tested on Windows with Android 13 x86_64 emulators, SDK 36,
 JDK 25 and Gradle 9.5.1.

@@ -1,42 +1,42 @@
 # Android release history
 
-## 0.5.8 (unreleased)
+## 0.5.8
 
 - Recover direct streams at the previous position and retry eligible HLS and DASH connection failures once when enabled.
 - Reduce repeated progress writes, background status checks and subtitle updates.
 - Queue download requests offline and open Library from failed catalog pages.
 
-## 0.5.7 (unreleased)
+## 0.5.7 (included in 0.5.8)
 
 - Retry library merges once against the latest cloud revision after a conflict.
 - Show queue failures accurately when requesting background sync.
 
-## 0.5.6 (unreleased)
+## 0.5.6 (included in 0.5.8)
 
 - Use the profile's double-tap and swipe setting for seekable on-demand HLS and DASH playback.
 
-## 0.5.5 (unreleased)
+## 0.5.5 (included in 0.5.8)
 
 - Enable double-tap seeking and horizontal swipe previews per profile in the regular player.
 - Check device features and estimated codec support locally in Settings.
 
-## 0.5.4 (unreleased)
+## 0.5.4 (included in 0.5.8)
 
 - Keep removed saves out of local sync imports and review cloud removals individually.
 - Set a sleep timer during regular, HLS and DASH playback.
 
-## 0.5.3 (unreleased)
+## 0.5.3 (included in 0.5.8)
 
 - Approve additional HLS and DASH hosts individually for the current playback.
 - Choose how many days to keep finished offline videos. Cleanup is off by default.
 - Review scheduled removal dates in Library and keep individual files.
 
-## 0.5.2 (unreleased)
+## 0.5.2 (included in 0.5.8)
 
 - Enter a custom download budget per profile in MiB or GiB. See remaining space and remove the limit at any time.
 - Refresh expired direct links in place, manually or once automatically with opt-in.
 
-## 0.5.1 (unreleased)
+## 0.5.1 (included in 0.5.8)
 
 - Queue direct downloads, move an item up next and remove waiting items.
 - Set a storage limit per profile. See separate messages for unavailable links,
