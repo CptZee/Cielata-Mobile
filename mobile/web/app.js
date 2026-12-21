@@ -93,15 +93,16 @@ async function get(path,signal){
   if(cache.size>=10)cache.delete(cache.keys().next().value);
   cache.set(path,data);return data;
 }
-let pendingReminder;
+const pendingReminders=new Map();
 window.reminderResult=(id,allowed)=>{
-  const task=pendingReminder;
-  if(!task||task.id!==id||task.profile!==viewer.id||privateMode||choosing||viewer.kid||!allowed){
+  const task=pendingReminders.get(id);
+  pendingReminders.delete(id);
+  if(!task||task.profile!==viewer.id||privateMode||choosing||viewer.kid){
     if(allowed)window.CielataTools.remind(id,0);
-    if(!allowed)inform('Enable Android notifications to schedule reminders');
     return;
   }
-  pendingReminder=null;
+  if(allowed===null)return inform('Unable to schedule reminder. Try again.');
+  if(!allowed)return inform('Enable release reminders in Android notification settings');
   const list=read('reminders',[]);
   if(write('reminders',[...list,task]))inform('Release reminder scheduled');
   else window.CielataTools.remind(id,0);
@@ -118,7 +119,8 @@ function reminderButton(row,m,v){
     form.onsubmit=e=>{
       e.preventDefault();const when=Date.parse(input.value);
       if(!(when>Date.now()))return inform('Choose a future time');
-      pendingReminder={id:crypto.randomUUID(),profile:viewer.id,when,name:m.name+(v?' S'+v.season+' E'+v.episode:'')};
+      const pendingReminder={id:crypto.randomUUID(),profile:viewer.id,when,name:m.name+(v?' S'+v.season+' E'+v.episode:'')};
+      pendingReminders.set(pendingReminder.id,pendingReminder);
       window.CielataTools.remind(pendingReminder.id,when);form.remove();
     };
     if(!row.querySelector('form'))row.append(form);

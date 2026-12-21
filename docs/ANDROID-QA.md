@@ -1,4 +1,25 @@
-# Android 0.6.0 preview validation
+# Android 0.6.0-rc.1 validation
+
+Build 22 passed six browser suites and twelve Android instrumentation checks.
+It upgraded the development preview (build 21) in place on the isolated
+Android 13 emulator, retained the first-install timestamp and launched cold.
+The production version remains 0.5.8.
+
+- Android 13 offline emulator played the DASH fixture with two video resolutions
+  and AAC tracks tagged English and Spanish. Media3 selected Spanish, then
+  English. The test cleared the manual override afterward.
+- The QA package started with notification permission denied. A separate
+  delivery check temporarily enabled it, scheduled a one-second WorkManager
+  job, checked the active notification title and private visibility and then
+  restored the denied permission. The queue test also verifies cancellation.
+- Two Chromium peers exercised host video closure, retained guest position,
+  resumption with a reopened host file, a five-second timing outage and guest pause after leaving.
+- The update checker rejects nonstable remote tags. The installed candidate
+  recognizes a stable 0.6.0 as newer and rejects a downgrade to 0.5.8.
+
+The preview's live service, receiver and hardware gaps still apply.
+
+## Android 0.6.0 preview validation
 
 Build 21 passed six browser suites and ten Android emulator checks. Two local
 Chromium peers paired without signaling or relay services, exchanged a message

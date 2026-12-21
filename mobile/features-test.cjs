@@ -54,9 +54,30 @@ const base='https://app.cielata.invalid/';
    const video=path.resolve(__dirname,'../target/mobile/fixture.webm');
    for(const p of [a,b])await file(p,'Choose party video',video);
    await b.waitForFunction(()=>playing.video.currentTime>0);
+   await b.evaluate(()=>{
+     window.receiveTiming=room.channel.onmessage;
+     room.channel.onmessage=null;
+   });
+   await b.waitForFunction(()=>playing.video.paused);
+   assert.ok(await b.evaluate(()=>playing.video.currentTime>=4&&!playing.video.ended));
+   await b.evaluate(()=>{room.channel.onmessage=receiveTiming});
+   await b.waitForFunction(()=>!playing.video.paused);
    await a.evaluate(()=>{playing.video.pause();playing.video.currentTime=14});
    await b.waitForFunction(()=>playing.video.paused&&Math.abs(playing.video.currentTime-14)<1);
+   await b.evaluate(()=>{
+     window.hostMissing=false;
+     room.channel.addEventListener('message',event=>{
+       if(JSON.parse(event.data).ready===false)window.hostMissing=true;
+     });
+   });
+   await click(a,'Close');
+   await b.waitForFunction(()=>hostMissing);
+   assert.ok(await b.evaluate(()=>playing.video.paused&&Math.abs(playing.video.currentTime-14)<1));
+   await file(a,'Choose party video',video);
+   await a.waitForFunction(()=>playing.video.currentTime>=14&&!playing.video.paused);
+   await b.waitForFunction(()=>!playing.video.paused&&playing.video.currentTime>=14);
    await click(a,'Close');await click(a,'Leave LAN party');await b.waitForFunction(()=>!room);
+   assert.ok(await b.evaluate(()=>playing.video.paused));
    console.log('Two local WebRTC peers exchanged chat and synchronized play, pause and seek');
    await a.locator('nav').getByText('Settings').click();await click(a,'Sign in');
    await a.evaluate(()=>{
@@ -64,6 +85,14 @@ const base='https://app.cielata.invalid/';
      openTitle(movie);
    });
    await click(a,'+ Save');await click(a,'Remind me');await click(a,'Schedule');
+   await a.evaluate(()=>{
+     const remember=CielataTools.remind;
+     CielataTools.remind=(key,date)=>reminderResult(key,null);
+     window.restoreReminder=()=>{CielataTools.remind=remember};
+   });
+   await click(a,'Remind me');await click(a,'Schedule');
+   await a.getByText(/Unable to schedule reminder/).waitFor();
+   assert.equal(await a.evaluate(()=>{restoreReminder();return read('reminders',[]).length}),1);
    await click(a,'Reviews');await a.getByPlaceholder('Search posts or authors').fill('Final');
    assert.equal(await a.locator('.post:visible').count(),1);
    await a.getByPlaceholder('Search posts or authors').fill('');

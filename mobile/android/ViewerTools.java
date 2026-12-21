@@ -3,7 +3,6 @@ package app.cielata.mobile;
 import android.app.*;
 import android.os.Build;
 import android.webkit.*;
-import android.widget.Toast;
 import com.google.mlkit.nl.translate.*;
 import com.google.mlkit.common.model.DownloadConditions;
 import org.json.*;
@@ -30,9 +29,17 @@ final class ViewerTools {
         if(pending!=null){schedule(pending,when);pending=null;}
     }
     private void schedule(String key,long date){
-        boolean allowed=activity.getSystemService(NotificationManager.class).areNotificationsEnabled();
-        if(allowed)ReleaseReminder.schedule(activity,key,date);
-        web.evaluateJavascript("window.reminderResult('"+key+"',"+allowed+")",null);
+        if(!ReleaseReminder.allowed(activity)){notifyResult(key,"false");return;}
+        try{
+            com.google.common.util.concurrent.ListenableFuture<?> queued=ReleaseReminder.schedule(activity,key,date).getResult();
+            queued.addListener(()->{
+                try{queued.get();notifyResult(key,"true");}
+                catch(Exception e){notifyResult(key,"null");}
+            },activity::runOnUiThread);
+        }catch(RuntimeException e){notifyResult(key,"null");}
+    }
+    private void notifyResult(String key,String result){
+        if(!activity.isDestroyed())web.evaluateJavascript("window.reminderResult('"+key+"',"+result+")",null);
     }
     @JavascriptInterface public void cancelTranslation(){activity.runOnUiThread(this::stop);}
     void stop(){if(current!=null){current.close();current=null;}}

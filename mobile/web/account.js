@@ -371,7 +371,10 @@ function partyVideo(r){
 function leaveRoom(){
   const r=room;if(!r)return;
   room=null;clearTimeout(r.timer);
-  if(r.lan){if(!r.host)r.video?.pause();r.lan.close();return}
+  if(r.lan){
+    if(!r.host)r.video?.pause();
+    r.lan.close();return;
+  }
   service('room',{action:'leave',name:r.name,code:r.code}).catch(()=>{});
 }
 async function tick(r){
@@ -439,7 +442,9 @@ function createLan(host){
         const clock=()=>{
           if(room!==r)return;
           const v=r.video===playing?.video?r.video:null;
-          send({position:v?.currentTime||0,play:!!v&&!v.paused&&v.readyState>=2});
+          if(v&&v.readyState>=1&&!v.seeking){
+            send({ready:true,position:v.currentTime,play:!v.paused&&v.readyState>=2});
+          }else send({ready:false,play:false});
           r.timer=setTimeout(clock,1000);
         };
         clock();
@@ -447,7 +452,6 @@ function createLan(host){
     };
     channel.onclose=()=>{
       if(room!==r)return;
-      if(!host)r.video?.pause();
       leaveRoom();render();inform('LAN party disconnected');
     };
     channel.onmessage=e=>{
@@ -457,7 +461,12 @@ function createLan(host){
         r.chat.push((host?'Guest: ':'Host: ')+msg.chat.slice(0,300));r.chat=r.chat.slice(-50);r.refresh?.();return;
       }
       const v=r.video;
-      if(host||document.hidden||!v||v!==playing?.video||!Number.isFinite(msg?.position)||v.readyState<1)return;
+      if(host||document.hidden||!v||v!==playing?.video||v.readyState<1)return;
+      if(msg?.ready===false){clearTimeout(r.timer);v.pause();return}
+      if(!Number.isFinite(msg?.position)||msg.position<0||typeof msg.play!=='boolean')return;
+      clearTimeout(r.timer);
+      // Avoid leaving the guest running if the host disappears without closing the channel.
+      r.timer=setTimeout(()=>{if(room===r&&r.video===v)v.pause()},5000);
       if(Math.abs(v.currentTime-msg.position)>1.5)v.currentTime=Math.max(0,Math.min(v.duration,msg.position));
       if(msg.play===true){if(v.paused)v.play().catch(()=>{})}
       else v.pause();

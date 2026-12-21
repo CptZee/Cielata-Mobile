@@ -31,12 +31,38 @@ public class NativeTest {
         Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String key=java.util.UUID.randomUUID().toString();
         androidx.work.WorkManager manager=androidx.work.WorkManager.getInstance(ctx);
-        ReleaseReminder.schedule(ctx,key,System.currentTimeMillis()+3600000);
+        ReleaseReminder.schedule(ctx,key,System.currentTimeMillis()+3600000).getResult().get(10,TimeUnit.SECONDS);
         assertTrue(manager.getWorkInfosForUniqueWork("release-"+key).get(10,TimeUnit.SECONDS)
             .stream().anyMatch(info->info.getState()==androidx.work.WorkInfo.State.ENQUEUED));
-        ReleaseReminder.schedule(ctx,key,0);
+        ReleaseReminder.schedule(ctx,key,0).getResult().get(10,TimeUnit.SECONDS);
         assertTrue(manager.getWorkInfosForUniqueWork("release-"+key).get(10,TimeUnit.SECONDS)
             .stream().noneMatch(info->!info.getState().isFinished()));
+    }
+    @Test public void deliverReminder()throws Exception{
+        Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        assertEquals("app.cielata.mobile.qa",ctx.getPackageName());
+        if(!ReleaseReminder.allowed(ctx)){
+            assertFalse(ctx.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled());
+            return;
+        }
+        String key=java.util.UUID.randomUUID().toString();
+        android.app.NotificationManager notifications=ctx.getSystemService(android.app.NotificationManager.class);
+        ReleaseReminder.schedule(ctx,key,System.currentTimeMillis()+1000).getResult().get(10,TimeUnit.SECONDS);
+        androidx.work.WorkInfo job=androidx.work.WorkManager.getInstance(ctx)
+            .getWorkInfosForUniqueWork("release-"+key).get(10,TimeUnit.SECONDS).get(0);
+        int id=job.getId().hashCode();
+        try{
+            for(int n=0;n<80;n++){
+                for(android.service.notification.StatusBarNotification item:notifications.getActiveNotifications()){
+                    if(item.getId()!=id)continue;
+                    assertEquals("Cielata release reminder",item.getNotification().extras.getString(android.app.Notification.EXTRA_TITLE));
+                    assertEquals(android.app.Notification.VISIBILITY_PRIVATE,item.getNotification().visibility);
+                    return;
+                }
+                Thread.sleep(250);
+            }
+            fail("Expected a scheduled reminder notification");
+        }finally{notifications.cancel(id);}
     }
     @Test public void retryOnlyNetworkErrors(){
         assertTrue(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED));
@@ -44,6 +70,14 @@ public class NativeTest {
         assertFalse(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS));
         assertFalse(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_DECODING_FAILED));
         assertFalse(AdaptivePlayer.networkFailure(PlaybackException.ERROR_CODE_IO_UNSPECIFIED));
+    }
+    @Test public void installedReleaseCandidate(){
+        assertTrue(ReleaseCheck.newer("0.6.0","0.6.0-rc.1"));
+        assertTrue(ReleaseCheck.newer("0.6.1","0.6.0-rc.12"));
+        assertFalse(ReleaseCheck.newer("0.5.8","0.6.0-rc.1"));
+        assertFalse(ReleaseCheck.newer("0.6.0-rc.2","0.6.0-rc.1"));
+        assertFalse(ReleaseCheck.newer("0.6.0","0.6.0-rc.0"));
+        assertFalse(ReleaseCheck.valid("0.6.0-rc.1"));
     }
     @Test public void stableReleases()throws Exception{
         JSONObject release=new JSONObject("{draft:false,prerelease:false,tag_name:'v0.10.0',assets:["+
@@ -99,6 +133,34 @@ public class NativeTest {
     }
     @Test public void dash()throws Exception {play("test.mpd");}
     @Test public void hls()throws Exception {play("master.m3u8");}
+    private void switchLanguage(android.app.Instrumentation i,ExoPlayer p,String language)throws Exception{
+        CountDownLatch selected=new CountDownLatch(1);
+        Player.Listener listener=new Player.Listener(){
+            @Override public void onTracksChanged(Tracks tracks){
+                for(Tracks.Group g:tracks.getGroups()){
+                    if(g.getType()!=C.TRACK_TYPE_AUDIO)continue;
+                    for(int n=0;n<g.length;n++)
+                        if(g.isTrackSelected(n)&&language.equals(g.getTrackFormat(n).language))selected.countDown();
+                }
+            }
+        };
+        i.runOnMainSync(()->{
+            p.addListener(listener);
+            for(Tracks.Group g:p.getCurrentTracks().getGroups()){
+                if(g.getType()!=C.TRACK_TYPE_AUDIO)continue;
+                for(int n=0;n<g.length;n++){
+                    if(language.equals(g.getTrackFormat(n).language)&&g.isTrackSupported(n)){
+                        AdaptivePlayer.selectAudio(p,new TrackSelectionOverride(g.getMediaTrackGroup(),n));
+                        listener.onTracksChanged(p.getCurrentTracks());
+                        return;
+                    }
+                }
+            }
+            fail("Missing audio track "+language);
+        });
+        assertTrue("Could not switch to "+language,selected.await(10,TimeUnit.SECONDS));
+        i.runOnMainSync(()->p.removeListener(listener));
+    }
     private void play(String manifest)throws Exception{
         android.app.Instrumentation i=InstrumentationRegistry.getInstrumentation();
         Context ctx=i.getTargetContext();
@@ -132,6 +194,11 @@ public class NativeTest {
         try{
             assertTrue(rendered.await(30,TimeUnit.SECONDS));assertNull(error.get());
             assertTrue("Expected two resolutions",variants.get()>=2);
+            if(manifest.endsWith(".mpd")){
+                switchLanguage(i,player.get(),"es");
+                switchLanguage(i,player.get(),"en");
+                i.runOnMainSync(()->AdaptivePlayer.selectAudio(player.get(),null));
+            }
             Thread.sleep(1200);
             i.runOnMainSync(()->{
                 assertTrue(player.get().getCurrentPosition()>0);

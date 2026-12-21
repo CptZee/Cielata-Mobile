@@ -8,10 +8,13 @@ $dir='target/stream-tests/streams'
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 Push-Location $dir
 try{
-    $video=@('-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=640x360:rate=24','-t','24','-map','0:v','-map','0:v','-c:v','libx264','-pix_fmt','yuv420p','-preset','ultrafast','-g','48','-b:v:0','700k','-s:v:1','320x180','-b:v:1','200k')
-    & ffmpeg.exe @video -f hls -hls_time 2 -hls_list_size 0 -var_stream_map 'v:0 v:1' -master_pl_name master.m3u8 'level%v.m3u8'
+    $inputs=@('-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=640x360:rate=24')
+    $video=@('-t','24','-map','0:v','-map','0:v','-c:v','libx264','-pix_fmt','yuv420p','-preset','ultrafast','-g','48','-b:v:0','700k','-s:v:1','320x180','-b:v:1','200k')
+    & ffmpeg.exe @inputs @video -f hls -hls_time 2 -hls_list_size 0 -var_stream_map 'v:0 v:1' -master_pl_name master.m3u8 'level%v.m3u8'
     if($LASTEXITCODE){throw 'HLS fixture'}
-    & ffmpeg.exe @video -f dash -adaptation_sets 'id=0,streams=v' -seg_duration 2 test.mpd
+    # Two distinct tones with language metadata for real Media3 track switching.
+    $audioInputs=@('-f','lavfi','-i','sine=frequency=440:duration=24','-f','lavfi','-i','sine=frequency=660:duration=24')
+    & ffmpeg.exe @inputs @audioInputs @video -map 1:a -map 2:a -c:a aac -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -f dash -adaptation_sets 'id=0,streams=v id=1,streams=2 id=2,streams=3' -seg_duration 2 test.mpd
     if($LASTEXITCODE){throw 'DASH fixture'}
 }finally{Pop-Location}
 & $gradle "-Pstage=$stage" assembleDebug assembleDebugAndroidTest

@@ -22,7 +22,7 @@ const base='https://app.cielata.invalid/';
   await page.addInitScript(()=>{
     window.log=[];
     window.CielataAccount={
-      installedVersion(){return '0.5.1'},
+      installedVersion(){return '0.6.0-rc.1'},
       checkRelease(id){window.checked=true;serviceReply(id,200,JSON.stringify(window.newVersion||'current'))},
       openRelease(v){window.opened=v},
       persist(profile,data,wifi){localStorage.worker=JSON.stringify({profile,data,wifi});return true},
@@ -85,7 +85,7 @@ const base='https://app.cielata.invalid/';
   await page.getByRole('button',{name:'Automatic sync',exact:true}).waitFor();
   const callsBefore=await page.evaluate(()=>log.length);
   await click('Show diagnostics');
-  await page.getByText('App version 0.5.1').waitFor();
+  await page.getByText('App version 0.6.0-rc.1').waitFor();
   await page.getByText('Background sync detected').waitFor();
   await page.getByText('Native HLS and DASH unavailable').waitFor();
   await click('Hide diagnostics');

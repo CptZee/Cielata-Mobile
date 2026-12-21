@@ -119,7 +119,7 @@ function diagnosticsPanel(){
       ['Background sync',account?.persist],
       ['Touch input',navigator.maxTouchPoints>0]
     ];
-    const lines=['App version '+(/^\d+\.\d+\.\d+$/.test(version)?version:'unknown')];
+    const lines=['App version '+(/^\d+\.\d+\.\d+(?:-rc\.[1-9]\d{0,7})?$/.test(version)?version:'unknown')];
     for(const [label,available] of capabilities)lines.push(label+(available?' detected':' unavailable'));
     for(const [format,mime] of [['MP4 (H.264)','video/mp4; codecs="avc1.42E01E"'],['WebM (VP8)','video/webm; codecs="vp8"']]){
       const support=video.canPlayType(mime);

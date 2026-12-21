@@ -7,7 +7,7 @@ and size, or use Data saver to limit high-resolution streams.
 The stable 0.5.8 release adds download queues and storage limits, recovery
 after interruptions, sleep timers and touch seeking.
 
-The 0.6.0 preview includes Cast and presentation displays, two-viewer LAN
+The 0.6.0-rc.1 development build includes Cast and presentation displays, two-viewer LAN
 parties, subtitle translation, release reminders, discussion filters, audio
 tracks, profile import and cloud account deletion requests. See the
 [preview guide](mobile/README.md) for limits and setup.

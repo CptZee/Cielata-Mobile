@@ -100,6 +100,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   }
   function close(){
     if(closed)return;
+    if(room?.lan&&room.video===video)room.video=null;
     if(state.translated)window.CielataTools?.cancelTranslation();
     cancelRecovery();
     document.removeEventListener('visibilitychange',visibility);

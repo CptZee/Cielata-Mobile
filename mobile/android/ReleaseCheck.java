@@ -12,19 +12,23 @@ final class ReleaseCheck {
     static boolean valid(String value){
         return value!=null&&value.matches(VERSION+"\\."+VERSION+"\\."+VERSION);
     }
+    private static String baseVersion(String installed){
+        return installed==null?null:installed.replaceFirst("-rc\\.[1-9][0-9]{0,7}$","");
+    }
     static boolean newer(String next,String current){
-        if(!valid(next)||!valid(current))return false;
-        String[] a=next.split("\\."),b=current.split("\\.");
+        String base=baseVersion(current);
+        if(!valid(next)||!valid(base))return false;
+        String[] a=next.split("\\."),b=base.split("\\.");
         for(int i=0;i<3;i++){
             int difference=Integer.parseInt(a[i])-Integer.parseInt(b[i]);
             if(difference!=0)return difference>0;
         }
-        return false;
+        return !current.equals(base);
     }
     static String parse(JSONObject release,String current)throws Exception{
         String tag=release.getString("tag_name");
         if(release.getBoolean("draft")||release.getBoolean("prerelease")||
-           !tag.startsWith("v")||!valid(tag.substring(1))||!valid(current))throw new IOException();
+           !tag.startsWith("v")||!valid(tag.substring(1))||!valid(baseVersion(current)))throw new IOException();
         JSONArray assets=release.getJSONArray("assets");
         boolean apk=false,checksum=false;
         for(int i=0;i<assets.length();i++){

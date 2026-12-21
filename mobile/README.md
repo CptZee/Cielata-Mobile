@@ -1,11 +1,18 @@
-# Cielata Android 0.6.0 preview
+# Cielata Android 0.6.0-rc.1
+
+Development build 22 uses the local test certificate. Keep 0.5.8 installations
+on the stable channel. The candidate checks for stable releases, including
+the eventual 0.6.0 version. Android requires matching signing certificates
+for an in-place upgrade.
 
 ## Watching together
 
 On trusted Wi-Fi, open Party on two devices. Choose Host LAN party and Join
 LAN party. Share the invitation privately, paste it on the guest device, then
 return the guest reply to the host. Each viewer picks their own matching video.
-The host controls the timeline. Local WebRTC support and direct peer access
+The host controls the timeline. Closing the host video pauses the guest
+without resetting the position. After five seconds without a timing update
+the guest pauses until the host reconnects. Local WebRTC support and direct peer access
 are required. No relay is configured. Leaving the room ends the connection.
 
 Cast appears for public direct HTTPS MP4 and WebM links without query strings.

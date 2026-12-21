@@ -1,6 +1,13 @@
 # Android release history
 
-## 0.6.0 (preview)
+## 0.6.0-rc.1 (development build 22)
+
+- Preserve guest playback position when a LAN host closes the video. Pause guests after five seconds without timing updates.
+- Confirm Android accepted scheduled reminders before saving them in the profile.
+- Recognize installed release candidates when checking for stable updates.
+- Verify bilingual DASH audio switching and actual notification delivery on Android.
+
+### Features introduced in the 0.6.0 preview
 
 - Cast eligible direct videos, select adaptive audio tracks and play on presentation displays.
 - Pair two local players for LAN watch parties and translate regular player subtitles on device.

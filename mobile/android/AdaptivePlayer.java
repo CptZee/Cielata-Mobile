@@ -183,6 +183,12 @@ final class AdaptivePlayer {
                 if(i==0)quality();else if(i==1)audio(owner);else display(owner);
             }).show();
     }
+    static void selectAudio(ExoPlayer owner,TrackSelectionOverride track){
+        TrackSelectionParameters.Builder builder=owner.getTrackSelectionParameters().buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO);
+        if(track!=null)builder.setOverrideForType(track);
+        owner.setTrackSelectionParameters(builder.build());
+    }
     private void audio(ExoPlayer owner){
         List<TrackSelectionOverride> picks=new ArrayList<>();
         List<String> labels=new ArrayList<>();labels.add("Automatic");
@@ -199,10 +205,7 @@ final class AdaptivePlayer {
         new AlertDialog.Builder(activity).setTitle("Audio language")
             .setItems(labels.toArray(new String[0]),(dialog,i)->{
                 if(player!=owner)return;
-                TrackSelectionParameters.Builder builder=owner.getTrackSelectionParameters().buildUpon()
-                    .clearOverridesOfType(C.TRACK_TYPE_AUDIO);
-                if(i>0)builder.setOverrideForType(picks.get(i-1));
-                owner.setTrackSelectionParameters(builder.build());
+                selectAudio(owner,i==0?null:picks.get(i-1));
             }).show();
     }
     private void display(ExoPlayer owner){
