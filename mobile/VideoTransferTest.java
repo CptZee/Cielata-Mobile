@@ -33,6 +33,7 @@ public class VideoTransferTest {
             reject(task,first);
             task=new VideoTransfer(root,mode);
             if(task.offset()!=(mode.equals("weak")?0:3))throw new AssertionError("offset");
+            if(task.percent!=(mode.equals("weak")?0:50))throw new AssertionError("restored progress");
             Reply bad=new Reply(206,"def");bad.range="bytes 0-2/6";reject(task,bad);
             bad.range="bytes 3-5/6";bad.tag="\"two\"";reject(task,bad);
             boolean resume=mode.equals("resume");

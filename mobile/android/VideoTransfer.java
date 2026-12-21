@@ -22,7 +22,10 @@ final class VideoTransfer {
         try(DataInputStream in=new DataInputStream(new FileInputStream(meta))){
             tag=in.readUTF();size=in.readLong();extension=in.readUTF();
             long n=part.length();
-            if(strong(tag)&&n>0&&n<size)return n;
+            if(strong(tag)&&n>0&&n<size){
+                percent=(int)(100.0*n/size);
+                return n;
+            }
         }catch(IOException ignored){}
         return 0;
     }
@@ -51,7 +54,7 @@ final class VideoTransfer {
             if(!tag.equals(validator)||!ext.equals(extension)||length!=size-start||
                !range.equals(c.getHeaderField("Content-Range")))throw new IOException();
         }else if(status==200){
-            start=0;size=length;
+            start=0;size=length;percent=0;
         }else throw new IOException();
         try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(part,start>0)){
             if(start==0){

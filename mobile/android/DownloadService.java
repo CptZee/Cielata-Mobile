@@ -10,30 +10,45 @@ import javax.net.ssl.HttpsURLConnection;
 public final class DownloadService extends Service {
     private static VideoTransfer active;
     private static URL source;
-    private static String paused="",failed="";
+    private static SharedPreferences records(Context ctx){
+        return ctx.getSharedPreferences("download-states",MODE_PRIVATE);
+    }
     private static boolean valid(String id){return id!=null&&id.matches("[a-f0-9-]{36}");}
     static synchronized boolean begin(Context ctx,String id,URL url){
         if(active!=null||!valid(id)||state(ctx,id).startsWith("done:"))return false;
+        // Only jobs running at process loss are eligible for a recovery prompt.
+        if(!records(ctx).edit().putString(id,"interrupted").commit())return false;
         active=new VideoTransfer(ctx.getFilesDir(),id);
         source=url;
         try{
             ctx.startForegroundService(new Intent(ctx,DownloadService.class).putExtra("id",id));
             return true;
-        }catch(RuntimeException e){active=null;source=null;return false;}
+        }catch(RuntimeException e){
+            active=null;source=null;records(ctx).edit().putString(id,"failed").apply();return false;
+        }
     }
-    static synchronized void pauseActive(){if(active!=null)active.stopped=true;}
-    static synchronized void pause(String id){if(active!=null&&active.id.equals(id))pauseActive();}
+    static synchronized void pauseActive(Context ctx){
+        if(active!=null)pause(ctx,active.id);
+    }
+    static synchronized void pause(Context ctx,String id){
+        if(!valid(id))return;
+        if(active!=null&&active.id.equals(id))active.stopped=true;
+        if("interrupted".equals(records(ctx).getString(id,null)))
+            records(ctx).edit().putString(id,"paused").commit();
+    }
     static synchronized String state(Context ctx,String id){
         if(!valid(id))return "invalid";
         if(active!=null&&active.id.equals(id))return active.stopped?"pausing":"running:"+active.percent;
         for(String ext:new String[]{".mp4",".webm"})
             if(new File(ctx.getFilesDir(),id+ext).isFile())return "done:"+id+ext;
-        return id.equals(failed)?"failed":id.equals(paused)?"paused":"interrupted";
+        return records(ctx).getString(id,"paused");
     }
     static synchronized boolean discard(Context ctx,String id){
         if(!valid(id)||(active!=null&&active.id.equals(id))||state(ctx,id).startsWith("done:"))return false;
         VideoTransfer task=new VideoTransfer(ctx.getFilesDir(),id);
-        return (!task.part.exists()||task.part.delete())&&(!task.meta.exists()||task.meta.delete());
+        if((task.part.exists()&&!task.part.delete())||(task.meta.exists()&&!task.meta.delete()))return false;
+        records(ctx).edit().remove(id).apply();
+        return true;
     }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
@@ -67,8 +82,10 @@ public final class DownloadService extends Service {
             }finally{
                 if(connection!=null)connection.disconnect();
                 synchronized(DownloadService.class){
-                    paused=task.stopped?task.id:"";
-                    failed=task.stopped||complete?"":task.id;
+                    SharedPreferences.Editor record=records(this).edit();
+                    if(complete)record.remove(task.id);
+                    else record.putString(task.id,task.stopped?"paused":"failed");
+                    record.commit();
                     stopForeground(STOP_FOREGROUND_REMOVE);
                     stopSelf(startId);
                     active=null;source=null;

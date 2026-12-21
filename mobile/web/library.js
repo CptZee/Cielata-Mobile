@@ -71,7 +71,7 @@ function selectViewer(p){
   stopVideo();stopAutoSync();bridge?.reset();viewer=p;privateMode=false;choosing=false;
   historyMap=read('history',{});prefs=read('preferences',{});marks=read('marks',{});
   enabled=localStorage.getItem(key('catalog'))==='on';saved=read('library',[]);
-  query='';mode='All';filters={};tab='Home';detail=null;cache.clear();applyPrefs();render();
+  query='';mode='All';filters={};tab='Home';detail=null;cache.clear();applyPrefs();render();watchDownload(true);
 }
 function picker(){
   main.append(el('h1','Who’s watching?'));
@@ -121,6 +121,10 @@ function settings(){
   options.append(el('h2','Playback and accessibility'));
   for(const [field,label] of Object.entries({saver:'Data saver',adaptive:'Lower Smart Play quality when buffering',mini:'Keep playing while browsing',autoNext:'Autoplay next download',large:'Larger text',contrast:'High contrast',still:'Reduce motion',reliable:'Prioritize reliable torrents',retry:'Retry a failed stream once',autoSkip:'Auto-skip marked segments',eq:'Equalizer',dialogue:'Dialogue boost',stats:'Buffer statistics',bigSubs:'Larger subtitles'})){
     options.append(option(label,prefs,field,()=>{write('preferences',prefs);applyPrefs()}));
+  }
+  if(bridge?.startTransfer){
+    options.append(option('Recover interrupted downloads',prefs,'recoverDownloads',()=>write('preferences',prefs)),
+      el('p','After Android closes the app, ask to resume an active download when you return to this profile. The media host needs your approval again. Paused and failed downloads stay manual.'));
   }
   if(account){
     const opt=option('Load Variety and Deadline news',prefs,'news',()=>{feed=null;write('preferences',prefs)});

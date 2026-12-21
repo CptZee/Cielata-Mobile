@@ -189,7 +189,42 @@ function addonSettings(){
   if(providers.length)panel.append(btn('Revoke session approvals',()=>{stopVideo();bridge.reset();inform('Approvals cleared')}));
   main.append(panel);
 }
-let authorizingDownload=false;
+let authorizingDownload=false,downloadWatch;
+const recoveryPrompts=new Set();
+
+function finishDownload(job,name){
+  if(read('pendingDownload',null)?.id!==job.id)return false;
+  const files=read('downloads',[]);
+  if(!files.some(x=>x.name===name)&&!write('downloads',[{name,m:job.m,v:job.v},...files]))return false;
+  localStorage.removeItem(key('pendingDownload'));
+  inform('Available offline');
+  return true;
+}
+function resumeDownload(job){
+  const url=bridge.open(viewer.id+':download:'+job.id,job.sealed);
+  if(!url)return inform('Cancel this download and choose the source again');
+  return downloadVideo(url,job.m,job.v,job);
+}
+// Keep completed files available even if the user never visits Library.
+function watchDownload(recover=false){
+  clearTimeout(downloadWatch);
+  if(!bridge?.transferState||choosing||viewer.kid||privateMode||document.hidden)return;
+  const job=read('pendingDownload',null);
+  if(!job)return;
+  const [state,name]=bridge.transferState(job.id).split(':');
+  if(state==='done'){
+    if(finishDownload(job,name)&&tab==='Library'&&!detail)render(scrollY);
+  }else if(state==='running'||state==='pausing'){
+    downloadWatch=setTimeout(()=>watchDownload(),2000);
+  }else if(state==='interrupted'&&recover&&prefs.recoverDownloads&&
+           !authorizingDownload&&!recoveryPrompts.has(job.id)){
+    recoveryPrompts.add(job.id);
+    // Consume this attempt before asking so a refusal cannot loop on relaunch.
+    bridge.pauseTransfer(job.id);
+    resumeDownload(job);
+  }
+}
+document.addEventListener('visibilitychange',()=>watchDownload(true));
 async function downloadVideo(url,m,v,job=null){
   if(authorizingDownload)return;
   if(!job&&read('pendingDownload',null))return inform('Manage your current download in Library');
@@ -212,6 +247,7 @@ async function downloadVideo(url,m,v,job=null){
     if(!bridge.startTransfer(job.id,token))return inform('Download unavailable. Retry in Library.');
     inform('Downloading · manage in Library');
     if(tab==='Library'&&!detail)render(scrollY);
+    watchDownload();
   }catch{inform('Could not start download')}
   finally{authorizingDownload=false}
 }
@@ -227,12 +263,10 @@ function pendingDownload(){
     if(!panel.isConnected||profile!==viewer.id||privateMode||choosing)return;
     const [state,value]=bridge.transferState(job.id).split(':');
     if(state==='done'){
-      const files=read('downloads',[]);
-      if(!files.some(x=>x.name===value)&&!write('downloads',[{name:value,m:job.m,v:job.v},...files])){
+      if(!finishDownload(job,value)){
         status.textContent='Free device storage and reopen Library to finish saving.';return;
       }
-      localStorage.removeItem(key('pendingDownload'));
-      panel.remove();inform('Available offline');
+      panel.remove();
       if(last)render(scrollY);
       return;
     }
@@ -243,11 +277,8 @@ function pendingDownload(){
       controls.replaceChildren();
       if(state==='running')controls.append(btn('Pause download',()=>{bridge.pauseTransfer(job.id);refresh()}));
       else if(state!=='pausing'){
-        controls.append(btn(state==='failed'?'Retry download':'Resume download',()=>{
-          const url=bridge.open(profile+':download:'+job.id,job.sealed);
-          if(!url)return inform('Cancel this download and choose the source again');
-          downloadVideo(url,job.m,job.v,job);
-        },'primary'),btn('Cancel download',()=>{
+        controls.append(btn(state==='failed'?'Retry download':'Resume download',
+          ()=>resumeDownload(job),'primary'),btn('Cancel download',()=>{
           if(!bridge.discardTransfer(job.id))return inform('Cannot discard download');
           localStorage.removeItem(key('pendingDownload'));panel.remove();
         }));

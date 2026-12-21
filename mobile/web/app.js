@@ -230,4 +230,4 @@ if(account){
   document.querySelector('header').append(more);
 }
 const avatar=btn('',switchProfiles);avatar.id='viewer';avatar.setAttribute('aria-label','Switch profile');document.querySelector('header').append(avatar);
-applyPrefs();render();
+applyPrefs();render();watchDownload(true);

@@ -55,7 +55,7 @@ final class Providers {
         } catch(Exception e){return "";}
     }
     @JavascriptInterface public void reset() {
-        activity.runOnUiThread(()->{generation++;DownloadService.pauseActive();approved.clear();grants.clear();});
+        activity.runOnUiThread(()->{generation++;DownloadService.pauseActive(activity);approved.clear();grants.clear();});
     }
     @JavascriptInterface public void release(String token){grants.remove(token);}
     private void reply(int id,String token){
@@ -122,7 +122,7 @@ final class Providers {
     @JavascriptInterface public String transferState(String id){
         return DownloadService.state(activity,id);
     }
-    @JavascriptInterface public void pauseTransfer(String id){DownloadService.pause(id);}
+    @JavascriptInterface public void pauseTransfer(String id){DownloadService.pause(activity,id);}
     @JavascriptInterface public boolean discardTransfer(String id){return DownloadService.discard(activity,id);}
 
     WebResourceResponse offline(String file,WebResourceRequest request){

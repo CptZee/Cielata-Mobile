@@ -1,4 +1,4 @@
-# Cielata Android 0.4.5 test build
+# Cielata Android 0.4.6 test build
 
 ## Background downloads
 
@@ -6,10 +6,13 @@ Start one direct MP4 or WebM download at a time. A foreground service keeps
 working after you leave the screen. Open Library to check progress or pause.
 After pausing, choose Resume or Cancel to discard the incomplete file. A failed
 transfer offers Retry. Switching profiles or entering private mode pauses the
-transfer. After process loss, open Library and resume manually with renewed host
-approval. A strong ETag and matching byte range allow resuming. A full server
+transfer. Enable **Settings > Recover interrupted downloads** to request fresh
+host approval on return to the owning profile after Android ends the process.
+The setting defaults to off. Declined requests, manual pauses and failed
+downloads require Resume or Retry in Library. No login or host grant is restored.
+A strong ETag and matching byte range allow resuming. A full server
 response restarts from zero. For expired links cancel and choose a fresh source.
-The completed download appears when the owning profile opens Library.
+Completed files are registered when the owning adult profile is active, even outside Library.
 
 ## Optional sync and playback
 

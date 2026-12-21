@@ -10,7 +10,9 @@ const base='https://app.cielata.invalid/';
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(4000);
   await page.addInitScript(()=>{
-    window.acceptHost=false;
+    window.acceptHost=sessionStorage.approveRecovery==='yes';
+    window.jobState=sessionStorage.mockTransfer;
+    window.attempts=0;
     window.swarmCalls=[];
     window.CielataTorrents={
       begin(id,hash,encoded){
@@ -26,6 +28,7 @@ const base='https://app.cielata.invalid/';
     window.CielataProviders={
       external(url){window.externalLink=url},
       authorize(id,url,media){
+        if(media)window.attempts++;
         const token=url.endsWith('.torrent')?'torrent':media?'video':url.endsWith('manifest.json')?'manifest':'sources';
         window.providerResult(id,window.acceptHost?token:'');
       },
@@ -33,7 +36,7 @@ const base='https://app.cielata.invalid/';
       downloadId(){return 'fixture'},
       startTransfer(){window.jobState='running:35';return true},
       transferState(){return window.jobState||'interrupted'},
-      pauseTransfer(){window.jobState='paused'},
+      pauseTransfer(){window.jobState=sessionStorage.mockTransfer='paused'},
       discardTransfer(){return true},
       removeVideo(){return true},
       release(){},reset(){},seal(){return 'encrypted'},open(){return 'https://provider.example/manifest.json'}
@@ -212,6 +215,39 @@ const base='https://app.cielata.invalid/';
   await click('Settings');await click('Disable');
   await click('Home');await click('Test movie');await click('Sources');
   await page.getByText('Set up stream add-ons').waitFor();
+  // A fresh WebView must never restore the previous session's host approval.
+  await page.evaluate(()=>{
+    localStorage.pendingDownload=JSON.stringify({id:'lost',sealed:'encrypted',m:{id:'tt123',name:'Recovered movie'}});
+    sessionStorage.mockTransfer='interrupted';
+  });
+  const restart=async()=>{
+    await page.reload();
+    await page.waitForSelector('#viewer');
+  };
+  await restart();
+  assert.equal(await page.evaluate(()=>window.attempts),0);
+  await click('Settings');
+  await page.getByText('Recover interrupted downloads',{exact:true}).click();
+  await restart();
+  await page.waitForFunction(()=>window.attempts===1);
+  assert.equal(await page.evaluate(()=>window.jobState),'paused');
+  await restart();
+  assert.equal(await page.evaluate(()=>window.attempts),0);
+  await page.evaluate(()=>sessionStorage.mockTransfer='failed');
+  await restart();
+  assert.equal(await page.evaluate(()=>window.attempts),0);
+  await page.evaluate(()=>{
+    sessionStorage.approveRecovery='yes';
+    sessionStorage.mockTransfer='interrupted';
+  });
+  await restart();
+  await page.waitForFunction(()=>window.jobState==='running:35');
+  assert.equal(await page.evaluate(()=>window.attempts),1);
+  await page.evaluate(()=>window.jobState='done:sample.webm');
+  await page.waitForFunction(()=>!localStorage.pendingDownload);
+  await click('Library');
+  assert.equal(await page.locator('.downloadList').getByText('Recovered movie').count(),1);
+  console.log('Recovery opt-in, refusal, pause, failure and completion outside Library passed');
   assert.deepEqual(errors,[]);
   console.log('Provider consent, refusal, installation, playback and disabling passed with mock bridge');
  }finally{await browser.close()}
