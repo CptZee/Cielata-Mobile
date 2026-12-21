@@ -1,5 +1,10 @@
 # Android release history
 
+## 0.5.5 (unreleased)
+
+- Enable double-tap seeking and horizontal swipe previews per profile in the regular player.
+- Check device features and estimated codec support locally in Settings.
+
 ## 0.5.4 (unreleased)
 
 - Keep removed saves out of local sync imports and review cloud removals individually.

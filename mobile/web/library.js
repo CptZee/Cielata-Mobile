@@ -102,6 +102,35 @@ function newViewerForm(container){
 function switchProfiles(){
   stopVideo();feed=null;signOut();bridge?.reset();detail=null;choosing=true;clearTimeout(notice);statusBox.textContent='';render();
 }
+function diagnosticsPanel(){
+  if(viewer.kid||privateMode||choosing)return;
+  const panel=el('section','','panel'),report=el('div');
+  const toggle=btn('Show diagnostics',()=>{
+    if(report.childElementCount){
+      report.replaceChildren();toggle.textContent='Show diagnostics';return;
+    }
+    // Only display fixed capability labels and the numeric version.
+    const version=account?.installedVersion?.();
+    const video=el('video');
+    const capabilities=[
+      ['Native HLS and DASH',window.CielataAdaptive?.open],
+      ['Picture-in-picture control',window.CielataPlayer?.pictureInPicture],
+      ['Background downloads',bridge?.startTransfer],
+      ['Background sync',account?.persist],
+      ['Touch input',navigator.maxTouchPoints>0]
+    ];
+    const lines=['App version '+(/^\d+\.\d+\.\d+$/.test(version)?version:'unknown')];
+    for(const [label,available] of capabilities)lines.push(label+(available?' detected':' unavailable'));
+    for(const [format,mime] of [['MP4 (H.264)','video/mp4; codecs="avc1.42E01E"'],['WebM (VP8)','video/webm; codecs="vp8"']]){
+      const support=video.canPlayType(mime);
+      lines.push(format+' support '+(support==='probably'?'likely':support==='maybe'?'possible':'unknown'));
+    }
+    for(const line of lines)report.append(el('p',line));
+    toggle.textContent='Hide diagnostics';
+  });
+  panel.append(el('h2','Device diagnostics'),el('p','Check available features on this device. No media is opened and no report is saved or sent.'),toggle,report);
+  main.append(panel);
+}
 function settings(){
   const panel=el('section','','panel'),faces=el('div','','faces');
   panel.append(el('h2',viewer.name),btn('Switch or add profile',switchProfiles));
@@ -116,10 +145,10 @@ function settings(){
     el('p','Private sessions pause history and recent searches. Catalog requests still reach the provider.'));
   main.append(panel);
   household();
-  accountPanel();profileExtras();releasePanel();
+  accountPanel();profileExtras();releasePanel();diagnosticsPanel();
   const options=el('section','','panel');
   options.append(el('h2','Playback and accessibility'));
-  for(const [field,label] of Object.entries({saver:'Data saver',adaptive:'Lower Smart Play quality when buffering',mini:'Keep playing while browsing',autoNext:'Autoplay next download',large:'Larger text',contrast:'High contrast',still:'Reduce motion',reliable:'Prioritize reliable torrents',retry:'Retry a failed stream once',autoSkip:'Auto-skip marked segments',eq:'Equalizer',dialogue:'Dialogue boost',stats:'Buffer statistics',bigSubs:'Larger subtitles'})){
+  for(const [field,label] of Object.entries({saver:'Data saver',adaptive:'Lower Smart Play quality when buffering',mini:'Keep playing while browsing',gestures:'Double-tap and swipe to seek',autoNext:'Autoplay next download',large:'Larger text',contrast:'High contrast',still:'Reduce motion',reliable:'Prioritize reliable torrents',retry:'Retry a failed stream once',autoSkip:'Auto-skip marked segments',eq:'Equalizer',dialogue:'Dialogue boost',stats:'Buffer statistics',bigSubs:'Larger subtitles'})){
     options.append(option(label,prefs,field,()=>{write('preferences',prefs);applyPrefs()}));
   }
   downloadSettings(options);cleanupSettings(options);

@@ -1,4 +1,4 @@
-# Cielata Android 0.5.4
+# Cielata Android 0.5.5
 
 ## Native adaptive playback
 
@@ -31,6 +31,21 @@ a new login. Removed saves stay hidden on this profile until restored or cleared
 Open Library > Review removed titles to restore one. With both sync modes
 off, sign in and review a cloud save separately before removing it.
 Other devices can add it again. History and playback positions remain.
+
+## Device diagnostics
+
+In an adult profile outside private mode, open Settings > Show diagnostics.
+The local report lists the app version, available native controls, touch input
+and estimated MP4 and WebM support. It does not test individual streams or
+permissions. Hide diagnostics or leave Settings to discard the report.
+
+## Touch controls
+
+Enable Double-tap and swipe to seek in Settings for this profile. Double-tap
+the left or right side of a video to go back or forward ten seconds. Drag
+horizontally to preview a time and lift to seek. The middle is reserved for
+showing controls. Gestures are off by default and excluded from watch parties,
+mini player, picture-in-picture and native adaptive playback.
 
 ## Sleep timer
 

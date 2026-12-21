@@ -48,7 +48,7 @@ function playerBack(){
 }
 window.pauseVideo=()=>playing?.video.pause();
 window.pipUnavailable=()=>inform('Picture-in-picture is unavailable');
-window.pipChanged=active=>playing?.box.classList.toggle('pip',active);
+window.pipChanged=active=>{playing?.cancelSeek?.();playing?.box.classList.toggle('pip',active)};
 function parseSubtitles(text){
   const cues=[];
   const seconds=t=>t.replace(',','.').split(':').reduce((n,s)=>n*60+Number(s),0);
@@ -92,12 +92,12 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   }
   function close(){
     if(closed)return;
-    clearTimeout(sleepTimer);clearTimeout(stallTimer);endScrub();clearNext();save();closed=true;context?.close();clearTimeout(hideTimer);video.pause();
+    state.cancelSeek?.();clearTimeout(sleepTimer);clearTimeout(stallTimer);endScrub();clearNext();save();closed=true;context?.close();clearTimeout(hideTimer);video.pause();
     video.removeAttribute('src');video.load();if(torrent)torrents.stop(token.slice(6));else if(token)bridge.release(token);else URL.revokeObjectURL(url);
     box.remove();document.body.classList.remove('watching');playing=null;native();
   }
   function minimize(){
-    endScrub();drawer.hidden=true;state.mini=true;box.classList.add('mini');document.body.classList.remove('watching');native();
+    state.cancelSeek?.();endScrub();drawer.hidden=true;state.mini=true;box.classList.add('mini');document.body.classList.remove('watching');native();
   }
   function expand(){
     state.mini=false;box.classList.remove('mini');document.body.classList.add('watching');native();wake();
@@ -455,6 +455,57 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   mini.append(btn('Restore',expand),btn('Play / pause',toggle),btn('Stop',()=>{close();render(scrollY)}));
   box.append(video,caption,message,skip,top,bottom,upcoming,drawer,mini);document.body.append(box);
   box.onpointerdown=wake;
+  if(prefs.gestures&&!room)enableSeeking();
+  function enableSeeking(){
+    video.classList.add('touchSeek');
+    const hint=el('div','','seekHint');
+    hint.hidden=true;box.append(hint);
+    let contact,lastTap,hideHint;
+    const available=()=>!closed&&!state.mini&&!room&&drawer.hidden&&!document.hidden&&
+      !box.classList.contains('pip')&&pointer===null&&video.duration>0&&Number.isFinite(video.duration);
+    function reset(){
+      contact=lastTap=null;clearTimeout(hideHint);hint.hidden=true;
+    }
+    function show(at){
+      hint.textContent=clock(at);hint.hidden=false;
+    }
+    box.addEventListener('pointerdown',e=>{
+      if(e.target!==video||!e.isPrimary||e.pointerType!=='touch'||!available()){reset();return}
+      clearTimeout(hideHint);hint.hidden=true;
+      contact={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,at:video.currentTime};
+    });
+    video.onpointermove=e=>{
+      if(!contact||contact.id!==e.pointerId)return;
+      const dx=e.clientX-contact.x,dy=e.clientY-contact.y;
+      if(!available()||Math.abs(dy)>Math.max(12,Math.abs(dx))){reset();return}
+      if(Math.abs(dx)<16&&contact.target===undefined)return;
+      lastTap=null;
+      const delta=dx/video.clientWidth*Math.min(120,video.duration);
+      contact.target=Math.min(video.duration,Math.max(0,contact.at+delta));
+      show(contact.target);
+    };
+    video.onpointercancel=reset;
+    video.onlostpointercapture=()=>{if(contact)reset()};
+    state.cancelSeek=reset;
+    video.onpointerup=e=>{
+      if(!contact||contact.id!==e.pointerId||!available()){reset();return}
+      const start=contact;
+      contact=null;
+      let target=start.target;
+      if(target===undefined){
+        const x=e.clientX/video.clientWidth;
+        if(e.timeStamp-start.time>350||Math.hypot(e.clientX-start.x,e.clientY-start.y)>12||
+          (x>.4&&x<.6)){reset();return}
+        if(!lastTap||e.timeStamp-lastTap.timeStamp>350||
+          Math.hypot(lastTap.clientX-e.clientX,lastTap.clientY-e.clientY)>44){
+          lastTap=e;return;
+        }
+        target=video.currentTime+(x<.5?-10:10);
+      }
+      lastTap=null;seekTo(target);show(video.currentTime);
+      hideHint=setTimeout(()=>{hint.hidden=true},800);
+    };
+  }
   if(torrent){
     video.onwaiting=()=>{message.textContent='Buffering from peers…'};
     video.onplaying=()=>{message.textContent=''};
