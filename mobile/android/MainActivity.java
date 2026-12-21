@@ -159,7 +159,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (pendingFile != null) pendingFile.onReceiveValue(null);
         torrents.destroy();
-        providers.cancelDownload();
+        // User-started transfers belong to DownloadService.
         account.destroy();
         browser.destroy();
         super.onDestroy();

@@ -39,7 +39,7 @@ foreach($n in $pins.Keys){
 Copy-Item "$root/assets/cielata.png" "$temp/assets"
 Copy-Item "$root/PRIVACY.txt","$root/TERMS.txt","$root/COMMUNITY.txt" "$temp/assets"
 Copy-Item "$root/mobile/web/*" "$temp/assets"
-Invoke-BuildTool "$Jdk/bin/javac.exe" -cp "$deps/libtorrent4j.jar" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$android;$tools/core-lambda-stubs.jar" -d "$temp/classes" "$PSScriptRoot/MainActivity.java" "$PSScriptRoot/Providers.java" "$PSScriptRoot/Endpoint.java" "$PSScriptRoot/Account.java" "$PSScriptRoot/Swarm.java" "$PSScriptRoot/Torrents.java"
+Invoke-BuildTool "$Jdk/bin/javac.exe" -cp "$deps/libtorrent4j.jar" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$android;$tools/core-lambda-stubs.jar" -d "$temp/classes" "$PSScriptRoot/MainActivity.java" "$PSScriptRoot/Providers.java" "$PSScriptRoot/DownloadService.java" "$PSScriptRoot/VideoTransfer.java" "$PSScriptRoot/Endpoint.java" "$PSScriptRoot/Account.java" "$PSScriptRoot/Swarm.java" "$PSScriptRoot/Torrents.java"
 Invoke-BuildTool "$Jdk/bin/jar.exe" cf "$temp/code.jar" -C "$temp/classes" .
 Invoke-BuildTool "$Jdk/bin/java.exe" -cp "$deps/r8.jar" com.android.tools.r8.D8 --min-api 26 --lib $android --output "$temp" "$temp/code.jar" "$deps/libtorrent4j.jar"
 Invoke-BuildTool "$tools/aapt.exe" package -f -M "$PSScriptRoot/AndroidManifest.xml" -S "$temp/res" -A "$temp/assets" -I $android -F "$temp/app.apk"

@@ -189,45 +189,78 @@ function addonSettings(){
   if(providers.length)panel.append(btn('Revoke session approvals',()=>{stopVideo();bridge.reset();inform('Approvals cleared')}));
   main.append(panel);
 }
-let transfer=null;
-window.videoProgress=(id,percent)=>{
-  if(transfer?.id!==id)return;
-  transfer.percent=percent;
-  const bar=document.getElementById('transfer');
-  if(bar)bar.textContent='Downloading · '+percent+'% · Cancel';
-};
-async function downloadVideo(url,m,v){
-  if(transfer)return inform('Another video is downloading');
+let authorizingDownload=false;
+async function downloadVideo(url,m,v,job=null){
+  if(authorizingDownload)return;
+  if(!job&&read('pendingDownload',null))return inform('Manage your current download in Library');
   const profile=viewer.id;
+  authorizingDownload=true;
   try{
     const token=await authorize(url,true);
-    if(profile!==viewer.id){bridge.release(token);return}
-    const id=++sequence;
-    if(!bridge.download(id,token))return inform('Download unavailable');
-    transfer={id,percent:0};
-    inform('Downloading · manage in Library');
-    const name=await new Promise(resolve=>requests.set(id,resolve));
-    transfer=null;
-    if(name){
-      const storageKey=profile==='default'?'downloads':profile+'.downloads';
-      const items=JSON.parse(localStorage.getItem(storageKey)||'[]');
+    if(profile!==viewer.id||choosing||privateMode||viewer.kid||
+       (job&&read('pendingDownload',null)?.id!==job.id)){
+      bridge.release(token);return;
+    }
+    if(!job){
+      const id=bridge.downloadId(),sealed=bridge.seal(profile+':download:'+id,url);
       const episode=v?{season:v.season,episode:v.episode,title:v.title||v.name}:null;
-      items.unshift({name,m:compact(m),v:episode});
-      try{localStorage.setItem(storageKey,JSON.stringify(items))}
-      catch{bridge.removeVideo(name);throw Error()}
+      job={id,sealed,m:compact(m),v:episode};
+      if(!sealed||!write('pendingDownload',job)){
+        bridge.release(token);return inform('Could not save download details');
+      }
     }
-    if(profile===viewer.id){
-      inform(name?'Available offline':'Download cancelled or unavailable');
-      if(tab==='Library'&&!detail)render(scrollY);
+    if(!bridge.startTransfer(job.id,token))return inform('Download unavailable. Retry in Library.');
+    inform('Downloading · manage in Library');
+    if(tab==='Library'&&!detail)render(scrollY);
+  }catch{inform('Could not start download')}
+  finally{authorizingDownload=false}
+}
+function pendingDownload(){
+  const job=read('pendingDownload',null);
+  if(!job||!bridge.transferState||viewer.kid||privateMode)return;
+  const panel=el('section','','panel'),status=el('p'),controls=el('div','','row');
+  panel.append(el('h2',job.m.name),status,controls);main.append(panel);
+  const profile=viewer.id;
+  let last='',timer;
+  function refresh(){
+    clearTimeout(timer);
+    if(!panel.isConnected||profile!==viewer.id||privateMode||choosing)return;
+    const [state,value]=bridge.transferState(job.id).split(':');
+    if(state==='done'){
+      const files=read('downloads',[]);
+      if(!files.some(x=>x.name===value)&&!write('downloads',[{name:value,m:job.m,v:job.v},...files])){
+        status.textContent='Free device storage and reopen Library to finish saving.';return;
+      }
+      localStorage.removeItem(key('pendingDownload'));
+      panel.remove();inform('Available offline');
+      if(last)render(scrollY);
+      return;
     }
-  }catch{inform('Could not download this file')}
+    status.textContent=state==='running'?'Downloading · '+value+'%':
+      state==='pausing'?'Pausing…':state==='paused'?'Download paused':
+      state==='failed'?'Download failed':'Download interrupted';
+    if(last!==state){
+      controls.replaceChildren();
+      if(state==='running')controls.append(btn('Pause download',()=>{bridge.pauseTransfer(job.id);refresh()}));
+      else if(state!=='pausing'){
+        controls.append(btn(state==='failed'?'Retry download':'Resume download',()=>{
+          const url=bridge.open(profile+':download:'+job.id,job.sealed);
+          if(!url)return inform('Cancel this download and choose the source again');
+          downloadVideo(url,job.m,job.v,job);
+        },'primary'),btn('Cancel download',()=>{
+          if(!bridge.discardTransfer(job.id))return inform('Cannot discard download');
+          localStorage.removeItem(key('pendingDownload'));panel.remove();
+        }));
+      }
+      last=state;
+    }
+    if(state==='running'||state==='pausing')timer=setTimeout(refresh,700);
+  }
+  refresh();
 }
 function downloads(){
   if(!bridge)return;
-  if(transfer){
-    const cancel=btn('Downloading · '+transfer.percent+'% · Cancel',()=>bridge.cancelDownload());
-    cancel.id='transfer';main.append(cancel);
-  }
+  pendingDownload();
   const files=read('downloads',[]);
   if(!files.length)return;
   main.append(el('h2','Downloads'));
@@ -390,6 +423,13 @@ async function sourceFingerprint(s){
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest).slice(0,16),n=>n.toString(16).padStart(2,'0')).join('');
 }
+function lowerVariants(best,items){
+  if(best.type!==2||best.quality>=4)return [];
+  const label=s=>s.summary.replace(/\b(2160p?|4k|1080p?|720p?|480p?|360p?|576p?|sd|uhd|fhd)\b/g,'').replace(/\s+/g,' ').trim();
+  return items.filter(s=>s.type===2&&s.href.origin===best.href.origin&&s.href.href!==best.href.href&&
+    s.quality>best.quality&&s.quality<=4&&label(s)===label(best))
+    .sort((a,b)=>a.quality-b.quality).filter((s,i,all)=>!i||s.quality!==all[i-1].quality);
+}
 function smartSource(items,last){
   const aliases=['en eng english','ja jpn japanese','es spa spanish','fr fra fre french','de deu ger german','ko kor korean','zh chi zho chinese','it ita italian','tl fil tgl tagalog filipino','pt por portuguese','hi hin hindi',
     'ar ara arabic','ru rus russian','id ind indonesian','th tha thai','vi vie vietnamese','nl nld dut dutch',
@@ -461,7 +501,7 @@ function sourcePanel(list,m,v,providers){
     if(!privateMode)write('sourceFilters',f);
     draw();
   }
-  async function play(s,b){
+  async function play(s,b,variants=[]){
     if(s.type===3){if(!playing)bridge.external(s.href.href);else inform('Stop playback before opening another app.');return}
     if(s.type===1){
       let encoded='';
@@ -501,7 +541,7 @@ function sourcePanel(list,m,v,providers){
     try{
       const token=await authorize(s.href.href,true);
       if(!b.isConnected||!sourceMatches(s,f,prefs.saver)){bridge.release(token);return}
-      playFile(null,m,v,token,null,s.key);
+      playFile(null,m,v,token,null,s.key,variants);
     }catch{inform('Playback host not approved')}
     finally{b.disabled=false}
   }
@@ -532,7 +572,7 @@ function sourcePanel(list,m,v,providers){
           if(s.label&&s.label!==s.title)b.append(el('span',s.label));
           if(s.type===3)b.append(el('span','Open provider ↗'));
           card.append(b);
-          if(s.type===2&&bridge.download&&!privateMode)card.append(btn('Download',()=>downloadVideo(s.href.href,m,v),'downloadSource'));
+          if(s.type===2&&bridge.startTransfer&&!privateMode)card.append(btn('Download',()=>downloadVideo(s.href.href,m,v),'downloadSource'));
           fragment.append(card);
         }
         offset+=20;
@@ -549,7 +589,11 @@ function sourcePanel(list,m,v,providers){
     smart.hidden=!best;
     if(best){
       smart.textContent=['Smart Play',best.provider,transports[best.type],best.quality!==5&&qualities[best.quality]].filter(Boolean).join(' · ');
-      smart.onclick=()=>play(best,smart);
+      smart.onclick=()=>{
+        const group=groups.find(g=>g.items?.includes(best));
+        const variants=prefs.adaptive&&!room&&group?lowerVariants(best,group.items.filter(s=>sourceMatches(s,f,prefs.saver))):[];
+        play(best,smart,variants);
+      };
     }
   }
   for(const provider of providers){

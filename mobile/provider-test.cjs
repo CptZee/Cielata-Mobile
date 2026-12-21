@@ -30,7 +30,11 @@ const base='https://app.cielata.invalid/';
         window.providerResult(id,window.acceptHost?token:'');
       },
       caption(id){window.providerResult(id,'caption')},
-      download(id){setTimeout(()=>window.providerResult(id,'sample.webm'),50);return true},
+      downloadId(){return 'fixture'},
+      startTransfer(){window.jobState='running:35';return true},
+      transferState(){return window.jobState||'interrupted'},
+      pauseTransfer(){window.jobState='paused'},
+      discardTransfer(){return true},
       removeVideo(){return true},
       release(){},reset(){},seal(){return 'encrypted'},open(){return 'https://provider.example/manifest.json'}
     };
@@ -66,6 +70,12 @@ const base='https://app.cielata.invalid/';
       await page.getByText('Agree and continue',{exact:true}).click();
       await page.waitForSelector('#viewer');
   const click=name=>page.getByRole('button',{name,exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>{
+    const item=(title,host='video.example')=>sourceCandidate({title,url:'https://'+host+'/'+title},'Fixture');
+    const top=item('Movie English 1080p');
+    return lowerVariants(top,[item('Movie English 480p'),item('Movie French 720p'),
+      item('Movie English 720p','other.example'),item('Movie English 720p'),top]).map(s=>s.quality);
+  }),[3,4]);
   await click('Enable Cinemeta');await click('Settings');
   await page.getByLabel('Add-on manifest URL').fill('https://provider.example/manifest.json');
   await click('Install');await page.getByText(/Could not install/).waitFor();
@@ -129,9 +139,17 @@ const base='https://app.cielata.invalid/';
   await click('Done');await page.getByText('Sample caption').waitFor();
   await click('Close');
   await click('Sources');await click('Fixture');await click('Download');
-  await page.getByText('Available offline').waitFor();
+  await page.getByText(/Downloading .*manage in Library/).waitFor();
   const before=calls.length;
-  await click('Library');await page.locator('.downloadList .row').getByText('Test movie').first().click();
+  await click('Library');
+  await click('Pause download');await click('Resume download');
+  await page.getByText('Downloading · 35%',{exact:true}).waitFor();
+  await page.evaluate(()=>window.jobState='failed');
+  await click('Retry download');
+  await page.getByText('Downloading · 35%',{exact:true}).waitFor();
+  await page.evaluate(()=>window.jobState='done:sample.webm');
+  await page.locator('.downloadList .row').getByText('Test movie').first().click();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('pendingDownload')),null);
   await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0);
   await click('+10');
   await page.waitForFunction(()=>document.querySelector('video')?.currentTime>9);
@@ -173,6 +191,24 @@ const base='https://app.cielata.invalid/';
   await click('Close');
   assert.deepEqual(await page.evaluate(()=>swarmCalls.slice(-3)),[['begin','a'.repeat(40),0],['select',5],['stop']]);
   console.log('Mock torrent consent, magnet, file selection, resume, statistics, season switch, provider and shutdown passed');
+  await page.evaluate(()=>{
+    prefs.adaptive=true;
+    const variant=sourceCandidate({title:'Fixture 480p',url:'https://video.example/low.webm'},'Fixture');
+    variant.key='lower-fixture';
+    playFile(null,{name:'Test movie',id:'tt234',type:'movie'},null,'video',null,'top-fixture',[variant]);
+  });
+  await page.waitForFunction(()=>playing?.video.currentTime>0);
+  await page.evaluate(()=>{
+    const v=playing.video;
+    const original=window.setTimeout;
+    let fire;
+    window.setTimeout=(fn,ms,...args)=>ms===8000?(fire=fn,999999):original(fn,ms,...args);
+    try{v.dispatchEvent(new Event('waiting'))}finally{window.setTimeout=original}
+    if(!fire)throw Error('Missing stall timer');
+    return fire();
+  });
+  await page.waitForFunction(()=>JSON.parse(localStorage.lastSources).tt234==='lower-fixture');
+  await click('Close');
   await click('Settings');await click('Disable');
   await click('Home');await click('Test movie');await click('Sources');
   await page.getByText('Set up stream add-ons').waitFor();

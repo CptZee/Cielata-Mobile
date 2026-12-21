@@ -1,4 +1,42 @@
-# Cielata Android 0.4.4 test build
+# Cielata Android 0.4.5 test build
+
+## Background downloads
+
+Start one direct MP4 or WebM download at a time. A foreground service keeps
+working after you leave the screen. Open Library to check progress or pause.
+After pausing, choose Resume or Cancel to discard the incomplete file. A failed
+transfer offers Retry. Switching profiles or entering private mode pauses the
+transfer. After process loss, open Library and resume manually with renewed host
+approval. A strong ETag and matching byte range allow resuming. A full server
+response restarts from zero. For expired links cancel and choose a fresh source.
+The completed download appears when the owning profile opens Library.
+
+## Optional sync and playback
+
+Under Settings, sign in and choose Automatic sync for this session. It merges
+saved titles and playback history every five minutes, on reconnect and when
+leaving the app while the signed-in WebView is running. Android suspension may
+delay it. Sign-out, private mode, profile change and process exit end consent.
+Merging adds records and cannot propagate deletions.
+
+Enable Lower Smart Play quality when buffering to try a lower direct stream
+after eight seconds without progress. Candidates must match the provider,
+origin, title after stripping quality labels and active filters. Manual choices,
+watch parties, downloads and torrents do not switch. This is a file change,
+so it may rebuffer. HLS and DASH are unsupported.
+
+## Production signing
+
+Run mobile/android/verify.ps1 first without release secrets. In a separate
+trusted environment use the verified APK and its checksum. Set
+CIELATA_RELEASE_KEYSTORE to an external keystore path, CIELATA_RELEASE_ALIAS
+to the signing alias and CIELATA_RELEASE_CERT_SHA256 to the expected 64 hex
+digits without separators. Supply CIELATA_STORE_PASS and CIELATA_KEY_PASS
+through a secret manager for the signing process only. Run
+mobile/android/sign-release.ps1 with the same SDK and JDK arguments.
+Distribute only Cielata-Android.apk with its matching SHA256SUMS.txt from
+the returned directory. A production signature cannot upgrade the development
+build in place. Keep an offline backup of the production key.
 
 ## Find downloads
 
@@ -57,7 +95,7 @@ The suite checks APK assets and signatures, Java endpoint validation, layout, ca
 
 ## Remaining Windows differences
 
-No casting, desktop integrations, LAN parties, automatic background cloud sync, subtitle translation, adaptive quality switching, scheduled release alerts or persistent background download worker. The app uses a lightweight title forum and a catalog release list. The browser player exposes audio languages only when supported by the WebView. Profile data export is JSON. Local clearing preserves downloaded videos and the profile name. Cloud account deletion is separate and requires contacting support in this preview.
+No casting, desktop integrations, LAN parties, cloud sync after process exit, subtitle translation, seamless adaptive streaming or scheduled release alerts. The app uses a lightweight title forum and a catalog release list. The browser player exposes audio languages only when supported by the WebView. Profile data export is JSON. Local clearing preserves downloaded videos and the profile name. Cloud account deletion is separate and requires contacting support in this preview.
 
 ## iOS source
 

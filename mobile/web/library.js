@@ -68,7 +68,7 @@ function applyPrefs(){
   document.querySelector('#viewer').textContent=icons[viewer.avatar];
 }
 function selectViewer(p){
-  stopVideo();bridge?.reset();viewer=p;privateMode=false;choosing=false;
+  stopVideo();stopAutoSync();bridge?.reset();viewer=p;privateMode=false;choosing=false;
   historyMap=read('history',{});prefs=read('preferences',{});marks=read('marks',{});
   enabled=localStorage.getItem(key('catalog'))==='on';saved=read('library',[]);
   query='';mode='All';filters={};tab='Home';detail=null;cache.clear();applyPrefs();render();
@@ -109,14 +109,17 @@ function settings(){
     const b=btn(icon,()=>{viewer.avatar=i;localStorage.setItem('profiles',JSON.stringify(profiles));applyPrefs();render()});
     b.setAttribute('aria-pressed',String(i===viewer.avatar));faces.append(b);
   });
-  panel.append(faces,option('Private session',{privateMode},'privateMode',()=>{leaveRoom();stopVideo();privateMode=!privateMode;render()}),
+  panel.append(faces,option('Private session',{privateMode},'privateMode',()=>{leaveRoom();stopVideo();
+    const job=read('pendingDownload',null);
+    if(job)bridge?.pauseTransfer?.(job.id);
+    stopAutoSync();privateMode=!privateMode;render()}),
     el('p','Private sessions pause history and recent searches. Catalog requests still reach the provider.'));
   main.append(panel);
   household();
   accountPanel();profileExtras();
   const options=el('section','','panel');
   options.append(el('h2','Playback and accessibility'));
-  for(const [field,label] of Object.entries({saver:'Data saver',mini:'Keep playing while browsing',autoNext:'Autoplay next download',large:'Larger text',contrast:'High contrast',still:'Reduce motion',reliable:'Prioritize reliable torrents',retry:'Retry a failed stream once',autoSkip:'Auto-skip marked segments',eq:'Equalizer',dialogue:'Dialogue boost',stats:'Buffer statistics',bigSubs:'Larger subtitles'})){
+  for(const [field,label] of Object.entries({saver:'Data saver',adaptive:'Lower Smart Play quality when buffering',mini:'Keep playing while browsing',autoNext:'Autoplay next download',large:'Larger text',contrast:'High contrast',still:'Reduce motion',reliable:'Prioritize reliable torrents',retry:'Retry a failed stream once',autoSkip:'Auto-skip marked segments',eq:'Equalizer',dialogue:'Dialogue boost',stats:'Buffer statistics',bigSubs:'Larger subtitles'})){
     options.append(option(label,prefs,field,()=>{write('preferences',prefs);applyPrefs()}));
   }
   if(account){

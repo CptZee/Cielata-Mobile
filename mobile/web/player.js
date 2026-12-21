@@ -40,7 +40,7 @@ function parseSubtitles(text){
   }
   return cues.sort((x,y)=>x.a-y.a);
 }
-function playFile(file,m,v,token,pack=null,sourceKey=null){
+function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
   if(choosing || (viewer.kid&&!sharedDownloads(m).some(x=>'offline/'+x.name===token&&identify(m,x.v)===identify(m,v))))return;
   stopVideo();
   cancelTorrent();
@@ -50,7 +50,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null){
   const top=el('div','','playerTop'),bottom=el('div','','playerBottom'),controls=el('div','','transport');
   const seek=el('input'),time=el('small'),message=el('p','','playMessage'),drawer=el('section','','drawer');
   const label=m.name+(v?' · S'+v.season+' E'+v.episode+' · '+(v.title||v.name||''):'');
-  let cues=[],hideTimer,last=0,closed=false,subtitles=true;
+  let cues=[],hideTimer,stallTimer,last=0,closed=false,subtitles=true;
   const state=playing={id,video,box,torrent,mini:false,close,minimize};
   const peers=el('small','','peerStats');
   function syncStats(){
@@ -71,7 +71,7 @@ function playFile(file,m,v,token,pack=null,sourceKey=null){
   }
   function close(){
     if(closed)return;
-    endScrub();clearNext();save();closed=true;context?.close();clearTimeout(hideTimer);video.pause();
+    clearTimeout(stallTimer);endScrub();clearNext();save();closed=true;context?.close();clearTimeout(hideTimer);video.pause();
     video.removeAttribute('src');video.load();if(torrent)torrents.stop(token.slice(6));else if(token)bridge.release(token);else URL.revokeObjectURL(url);
     box.remove();document.body.classList.remove('watching');playing=null;native();
   }
@@ -413,12 +413,43 @@ function playFile(file,m,v,token,pack=null,sourceKey=null){
     video.onwaiting=()=>{message.textContent='Buffering from peers…'};
     video.onplaying=()=>{message.textContent=''};
   }
+  if(variants.length){
+    let switching=false;
+    const canSwitch=()=>!closed&&!room&&!video.paused&&!video.seeking&&!video.ended&&
+      prefs.adaptive&&playing===state;
+    video.onwaiting=()=>{
+      if(!canSwitch()||switching||!variants.length||stallTimer)return;
+      const at=video.currentTime;
+      stallTimer=setTimeout(async()=>{
+        stallTimer=null;
+        if(!canSwitch()||video.currentTime>at+.25)return;
+        const next=variants.shift();
+        if(prefs.saver&&next.quality<=2)return;
+        switching=true;
+        try{
+          const grant=await authorize(next.href.href,true);
+          if(!canSwitch()||Math.abs(video.currentTime-at)>.25){bridge.release(grant);return}
+          retryPosition=video.currentTime;
+          bridge.release(token);token=grant;sourceKey=next.key;
+          retried=false;video.src='/approved/'+token;
+          message.textContent='Switching to '+qualities[next.quality];
+          start();
+        }catch{inform('Lower quality unavailable')}
+        finally{switching=false}
+      },8000);
+    };
+    for(const event of ['playing','pause','seeking']){
+      video.addEventListener(event,()=>{clearTimeout(stallTimer);stallTimer=null});
+    }
+  }
+  let recordedKey;
   if(sourceKey&&!privateMode)video.addEventListener('playing',()=>{
-    if(closed||privateMode||playing!==state)return;
+    if(closed||privateMode||playing!==state||recordedKey===sourceKey)return;
+    recordedKey=sourceKey;
     const last=read('lastSources',{});
     last[id]=sourceKey;
     write('lastSources',last);
-  },{once:true});
+  });
   video.src=url;if(prefs.eq||prefs.dialogue)activateAudio();expand();start();
 }
 window.addEventListener('pagehide',()=>{cancelTorrent();stopVideo()});

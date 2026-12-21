@@ -10,7 +10,8 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip=[IO.Compression.ZipFile]::OpenRead($apk)
     try {
-        foreach($asset in (Get-ChildItem mobile/web -File)){
+        $assets=@(Get-ChildItem mobile/web -File)+@(Get-Item PRIVACY.txt,TERMS.txt,COMMUNITY.txt)
+        foreach($asset in $assets){
             $entry=$zip.GetEntry("assets/$($asset.Name)")
             if(!$entry){throw "Missing $asset"}
             $stream=$entry.Open()
@@ -22,10 +23,12 @@ try {
             if(!$zip.GetEntry($f)){throw "Missing $f"}
         }
     }finally{$zip.Dispose()}
-    & "$Jdk/bin/javac.exe" -d target/mobile mobile/android/Endpoint.java mobile/EndpointTest.java
+    & "$Jdk/bin/javac.exe" -d target/mobile mobile/android/Endpoint.java mobile/EndpointTest.java mobile/android/VideoTransfer.java mobile/VideoTransferTest.java
     if($LASTEXITCODE){throw 'Validation test failed to compile'}
     & "$Jdk/bin/java.exe" -cp target/mobile app.cielata.mobile.EndpointTest
     if($LASTEXITCODE){throw 'Endpoint test failed'}
+    & "$Jdk/bin/java.exe" -cp target/mobile app.cielata.mobile.VideoTransferTest
+    if($LASTEXITCODE){throw 'Download recovery tests failed'}
     if($env:OS -eq 'Windows_NT' -and [Environment]::Is64BitOperatingSystem){
         $lib=(Resolve-Path target/mobile/torrent).Path
         $dll="$lib/lib/x86_64/libtorrent4j.dll"

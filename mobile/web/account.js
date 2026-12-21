@@ -15,7 +15,7 @@ function service(path,data){
         try{resolve(JSON.parse(text))}catch{reject(Error('Invalid response'))}
         return;
       }
-      if(code===401)authenticated=false;
+      if(code===401){authenticated=false;stopAutoSync()}
       reject(Error(({0:'',401:'Sign in again or check your credentials.',409:'Conflicting change. Refresh before trying again.',429:'Please wait a moment and try again.',400:'Check the details you entered.'})[code]??'Could not confirm the request. Refresh before trying again.'));
     });
     if(path==='news')account.news(id,data.variety,data.tv);
@@ -23,7 +23,41 @@ function service(path,data){
     else account.call(id,path,data===undefined?'':JSON.stringify(data));
   });
 }
+let autoSync=false,syncEpoch=0,syncBusy=false,syncTimer;
+function stopAutoSync(){
+  autoSync=false;syncEpoch++;clearInterval(syncTimer);
+}
+async function syncLibrary(automatic=false){
+  const epoch=syncEpoch,profile=viewer.id;
+  const valid=()=>authenticated&&profile===viewer.id&&!choosing&&!viewer.kid&&
+    !privateMode&&syncEpoch===epoch&&(!automatic||autoSync);
+  if(!valid()||syncBusy)return false;
+  syncBusy=true;
+  try{
+    const remote=await service('');
+    if(!valid())return false;
+    const snapshot=mergeSnapshot(remote.snapshot);
+    const unchanged=Object.keys(snapshot).every(k=>
+      JSON.stringify(snapshot[k])===JSON.stringify(remote.snapshot[k]));
+    if(!automatic||!unchanged)
+      await service('',{snapshot,revision:remote.revision});
+    if(!valid())return false;
+    return importSnapshot(snapshot);
+  }finally{syncBusy=false}
+}
+async function syncInBackground(){
+  if(!autoSync||syncBusy||privateMode||!navigator.onLine)return;
+  const epoch=syncEpoch;
+  try{
+    if(!await syncLibrary(true)&&epoch===syncEpoch&&autoSync)inform('Could not save the merged library');
+  }catch(e){
+    if(epoch===syncEpoch&&autoSync&&!privateMode)inform('Library sync delayed. Retrying in five minutes.');
+  }
+}
+window.addEventListener('online',syncInBackground);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)syncInBackground()});
 function signOut(){
+  stopAutoSync();
   leaveRoom();
   authenticated=false;
   account?.logout();
@@ -82,7 +116,20 @@ function accountPanel(){
     }
   }else{
     buttons.append(btn('Sign out',()=>{signOut();render(scrollY)}));
-    message.textContent=privateMode?'Sharing is paused in private mode.':'Signed in for this session. Library sharing is manual.';
+    message.textContent=privateMode?'Sharing is paused in private mode.':autoSync?'Automatic sync is on for this session.':'Signed in for this session. Library sharing is manual.';
+    if(!privateMode)buttons.append(btn(autoSync?'Stop automatic sync':'Automatic sync',()=>{
+      if(autoSync){stopAutoSync();render(scrollY);return}
+      if(panel.querySelector('section'))return;
+      const ask=el('section','','panel');
+      ask.append(el('h2','Sync this profile automatically?'),
+        el('p','Merge saved titles, watched status, positions and timestamps with your account now, every five minutes, on reconnect and when leaving the app. Works while this session is running. Local files and bookmarks stay here. Sign out, change profiles or enter private mode to stop.'),
+        btn('Cancel',()=>ask.remove()),btn('Enable for this session',()=>{
+          if(!authenticated||privateMode||!ask.isConnected)return;
+          autoSync=true;syncTimer=setInterval(syncInBackground,300000);
+          render(scrollY);syncInBackground();
+        },'primary'));
+      panel.append(ask);ask.scrollIntoView();
+    }));
     if(!privateMode)buttons.append(btn('Merge library',()=>{
       const confirm=el('section','','panel');
       const epoch=viewer.id;
@@ -90,13 +137,10 @@ function accountPanel(){
         btn('Cancel',()=>confirm.remove()),btn('Agree and merge',async()=>{
           confirm.inert=true;message.textContent='Merging…';
           try{
-            const remote=await service('');
-            if(!confirm.isConnected||viewer.id!==epoch||privateMode)return;
-            const snapshot=mergeSnapshot(remote.snapshot);
-            await service('',{snapshot,revision:remote.revision});
-            if(viewer.id===epoch&&authenticated){
-              if(importSnapshot(snapshot))inform('Library merged');
-              message.textContent='Cloud copy updated.';
+            const merged=await syncLibrary();
+            if(confirm.isConnected&&viewer.id===epoch&&authenticated&&!privateMode){
+              if(merged)inform('Library merged');
+              message.textContent=merged?'Cloud copy updated.':'Merge incomplete. Try again.';
             }
           }catch(e){message.textContent=e.message}
           finally{confirm.remove()}

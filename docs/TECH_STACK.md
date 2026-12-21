@@ -6,6 +6,8 @@ mobile/ios/project.yml before changing dependencies.
 | Area | Baseline and references |
 | --- | --- |
 | Android | [WebView](https://developer.android.com/reference/android/webkit/WebView), Java 11, API 26 minimum, compile and target 33, Build Tools 32.0.0, D8 8.3.37 |
+| Downloads | [Android foreground service](https://developer.android.com/develop/background-work/services/fgs/launch), dataSync, private partial files and HTTP If-Range. See VideoTransferTest.java. |
+| Signing | Build Tools 32.0.0 apksigner. Run sign-release.ps1 separately from tests. |
 | Peer media | [libtorrent4j](https://github.com/aldenml/libtorrent4j) 2.1.0-39. Verify JAR hashes and Windows test DLL against the scripts. |
 | Shared UI | Plain JS, CSS and HTML. Check [media support](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement) on device. |
 | Account | Account.java connects to [Neon Auth](https://neon.com/docs/auth/overview) and the library and metrics functions over HTTPS. Keep database credentials server-side. |

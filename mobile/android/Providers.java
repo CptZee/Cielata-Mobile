@@ -55,7 +55,7 @@ final class Providers {
         } catch(Exception e){return "";}
     }
     @JavascriptInterface public void reset() {
-        activity.runOnUiThread(()->{generation++;cancelDownload();approved.clear();grants.clear();});
+        activity.runOnUiThread(()->{generation++;DownloadService.pauseActive();approved.clear();grants.clear();});
     }
     @JavascriptInterface public void release(String token){grants.remove(token);}
     private void reply(int id,String token){
@@ -107,9 +107,6 @@ final class Providers {
             }catch(Exception e){reply(id,"");}
         });
     }
-    private final java.util.concurrent.atomic.AtomicBoolean busy=new java.util.concurrent.atomic.AtomicBoolean();
-    private volatile boolean cancelled;
-
     private File videoFile(String file){
         if(!file.matches("[a-f0-9-]{36}[.](mp4|webm)"))throw new IllegalArgumentException();
         return new File(activity.getFilesDir(),file);
@@ -117,60 +114,16 @@ final class Providers {
     @JavascriptInterface public boolean removeVideo(String file){
         File video=videoFile(file);return !video.exists()||video.delete();
     }
-    @JavascriptInterface public void cancelDownload(){cancelled=true;}
-    @JavascriptInterface public boolean download(int id,String token){
+    @JavascriptInterface public String downloadId(){return UUID.randomUUID().toString();}
+    @JavascriptInterface public boolean startTransfer(String id,String token){
         URL target=grants.remove(token);
-        if(target==null || !token.startsWith("video-") || !busy.compareAndSet(false,true))return false;
-        cancelled=false;
-        new Thread(()->{
-            File temp=null;
-            String result="";
-            HttpsURLConnection source=null;
-            try{
-                for(InetAddress ip:InetAddress.getAllByName(target.getHost()))Endpoint.check(ip);
-                source=(HttpsURLConnection)target.openConnection();
-                source.setInstanceFollowRedirects(false);
-                source.setUseCaches(false);source.setConnectTimeout(8000);source.setReadTimeout(16000);
-                source.setRequestProperty("Accept-Encoding","identity");
-                if(source.getResponseCode()!=200)throw new IOException();
-                String type=source.getContentType();
-                long length=source.getContentLengthLong();
-                File root=activity.getFilesDir();
-                if(type==null || (!type.startsWith("video/mp4")&&!type.startsWith("video/webm")) ||
-                    length<1 || length>root.getUsableSpace()-268435456L)throw new IOException();
-                String name=UUID.randomUUID()+(type.startsWith("video/webm")?".webm":".mp4");
-                temp=File.createTempFile("cielata-",".part",root);
-                try(InputStream in=source.getInputStream();FileOutputStream out=new FileOutputStream(temp)){
-                    byte[] buf=new byte[65536];long total=0,previous=0;int n;
-                    while((n=in.read(buf))!=-1){
-                        total+=n;
-                        if(cancelled||total>length)throw new IOException();
-                        out.write(buf,0,n);
-                        long now=System.currentTimeMillis();
-                        if(now-previous>750){
-                            previous=now;
-                            int percent=(int)(total*100.0/length);
-                            activity.runOnUiThread(()->{
-                                if(!activity.isDestroyed())view.evaluateJavascript("window.videoProgress("+id+","+percent+")",null);
-                            });
-                        }
-                    }
-                    if(total!=length)throw new IOException();
-                }
-                if(cancelled||!temp.renameTo(videoFile(name)))throw new IOException();
-                result=name;
-            }catch(Exception ignored){}finally{
-                if(temp!=null)temp.delete();
-                if(source!=null)source.disconnect();
-                busy.set(false);
-                final String name=result;
-                activity.runOnUiThread(()->{
-                    if(!activity.isDestroyed())reply(id,name);
-                });
-            }
-        },"Cielata download").start();
-        return true;
+        return target!=null && token.startsWith("video-") && DownloadService.begin(activity,id,target);
     }
+    @JavascriptInterface public String transferState(String id){
+        return DownloadService.state(activity,id);
+    }
+    @JavascriptInterface public void pauseTransfer(String id){DownloadService.pause(id);}
+    @JavascriptInterface public boolean discardTransfer(String id){return DownloadService.discard(activity,id);}
 
     WebResourceResponse offline(String file,WebResourceRequest request){
         try{
