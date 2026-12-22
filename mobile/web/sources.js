@@ -75,19 +75,28 @@ function beginTorrent(parent,hash,encoded='',m=null,v=null,index=null,sourceKey=
   if(playing?.torrent)return inform('Stop the current torrent before opening another.');
   cancelTorrent();
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
-  const panel=el('section','','panel torrentPanel'),note=el('p','Waiting for permission…'),files=el('div','','torrentFiles');
+  const panel=el('section','','panel torrentPanel'),note=el('p',torrents.allowed?.(viewer.id)?'Starting torrent...':'Waiting for permission...'),files=el('div','','torrentFiles');
   note.setAttribute('aria-live','polite');
   panel.append(el('h2','Torrent playback'),note,files,btn('Cancel',cancelTorrent));
   parent.prepend(panel);
   panel.scrollIntoView({block:'nearest'});
-  pendingTorrent={id,panel,note,files,m,v,index,sourceKey,profile:viewer.id,hash};
-  torrents.begin(id,hash,encoded);
+  pendingTorrent={id,panel,note,files,m,v,index,sourceKey,profile:viewer.id,hash,encoded,parent};
+  torrents.begin(id,hash,encoded,viewer.id);
 }
 window.torrentResult=(id,event,data)=>{
   if(event==='stats'){playing?.peerStats?.(id,data);return}
   const p=pendingTorrent;
   if(!p||p.id!==id)return;
   if(choosing||viewer.kid||p.profile!==viewer.id||!p.panel.isConnected)return cancelTorrent();
+  if(event==='retryable'){
+    p.note.textContent=data;
+    const again=btn('Retry torrent',()=>{
+      if(pendingTorrent!==p||p.profile!==viewer.id||!again.isConnected)return;
+      beginTorrent(p.parent,p.hash,p.encoded,p.m,p.v,p.index,p.sourceKey);
+    });
+    p.panel.replaceChildren(el('h2','Torrent playback'),p.note,again,btn('Dismiss',cancelTorrent));
+    return;
+  }
   if(event==='error'){cancelTorrent();inform(data);return}
   if(event==='hash'){p.hash=torrentHash(data);return}
   if(event==='status'){p.note.textContent=data;return}
@@ -107,7 +116,7 @@ window.torrentResult=(id,event,data)=>{
   if(event==='ready'){
     pendingTorrent=null;p.panel.remove();
     const m=p.m||torrentItem(p.hash,p.selected);
-    playFile(null,m,p.v,'swarm/'+id,{hash:p.hash,files:p.files,selected:p.selected},p.sourceKey);
+    playFile(null,m,p.v,'swarm/'+id,{hash:p.hash,encoded:p.encoded,files:p.files,selected:p.selected},p.sourceKey);
   }
 };
 function torrentLibrary(){
@@ -826,7 +835,7 @@ function sourcePanel(list,m,v,providers){
       if(list.closest('.drawer')||playing?.torrent){
         const ask=el('section','','panel switchSource');
         list.querySelector('.switchSource')?.remove();
-        ask.append(el('h2','Switch torrent source?'),el('p','This stops playback and requests permission for a new torrent session.'),
+        ask.append(el('h2','Switch torrent source?'),el('p','This stops playback and starts the selected torrent.'),
           btn('Cancel',()=>ask.remove()),btn('Stop and switch',()=>{
             if(!ask.isConnected||!sourceMatches(s,f,prefs.saver))return;
             ask.remove();stopVideo();beginTorrent(main,s.hash||'',encoded,m,v,s.index,s.key);

@@ -5,7 +5,7 @@ import java.util.*;
 import org.libtorrent4j.*;
 import org.libtorrent4j.swig.settings_pack;
 
-// One disposable session. Only the canonical v1 hash reaches the swarm.
+// One disposable session. Uploaded metadata is stripped of tracker and web seed URLs.
 final class Swarm {
     final File dir;
     final String key;
@@ -21,16 +21,38 @@ final class Swarm {
     String mime;
 
     Swarm(File root,String key){this.key=key;dir=new File(root,key);}
-    static String fromTorrent(byte[] bytes)throws IOException{
+    static final class DiscoveryTimeout extends IOException{
+        DiscoveryTimeout(boolean network,boolean peers){
+            super(!network?"No peer discovery network reached. Check your connection or try a network that allows UDP.":
+                !peers?"No peers found after 90 seconds. Retry or choose another source.":
+                "Peers did not send the file list in 90 seconds. Retry or choose another source.");
+        }
+    }
+    static TorrentInfo publicInfo(byte[] bytes)throws IOException{
         if(bytes.length>2097152)throw new IOException();
         TorrentInfo t=new TorrentInfo(bytes);
-        if(!t.isValid()||!t.swig().v1()||t.isPrivate())throw new IOException();
-        return t.infoHash().toHex();
+        if(!t.isValid()||!t.swig().v1()||t.isPrivate()||t.numFiles()>4096)throw new IOException();
+        // Copy the exact original info dictionary, never the surrounding announce fields.
+        org.libtorrent4j.swig.byte_span section=t.swig().get_info_section();
+        int length=(int)section.size();
+        if(length<=0||length>bytes.length)throw new IOException();
+        ByteArrayOutputStream out=new ByteArrayOutputStream(length+8);
+        out.write("d4:info".getBytes("US-ASCII"));
+        for(int i=0;i<length;i++)out.write(section.at(i));
+        out.write('e');
+        TorrentInfo clean=new TorrentInfo(out.toByteArray());
+        if(!clean.isValid()||!clean.infoHash().toHex().equals(t.infoHash().toHex()))throw new IOException();
+        return clean;
     }
-    void connect(String hash)throws Exception{
-        connect(hash,0);
+    String loadFile(byte[] bytes)throws IOException{
+        info=publicInfo(bytes);
+        choices();
+        return info.infoHash().toHex();
     }
     void connect(String hash,int fixturePort)throws Exception{
+        connect(hash,fixturePort,message->{});
+    }
+    void connect(String hash,int fixturePort,java.util.function.Consumer<String> progress)throws Exception{
         if(!hash.matches("[a-fA-F0-9]{40}")||!dir.mkdirs())throw new IOException();
         SettingsPack settings=new SettingsPack();
         settings.setEnableDht(fixturePort==0);
@@ -43,11 +65,26 @@ final class Swarm {
         manager=new SessionManager();
         manager.start(new SessionParams(settings));
         Sha1Hash id=Sha1Hash.parseHex(hash);
-        manager.download("magnet:?xt=urn:btih:"+hash,dir,TorrentFlags.DEFAULT_DONT_DOWNLOAD);
+        if(info==null)manager.download("magnet:?xt=urn:btih:"+hash,dir,TorrentFlags.DEFAULT_DONT_DOWNLOAD);
+        else{
+            if(!hash.equals(info.infoHash().toHex()))throw new IOException();
+            Priority[] files=new Priority[info.numFiles()];
+            Arrays.fill(files,Priority.IGNORE);
+            manager.download(info,dir,null,files,null,TorrentFlags.DEFAULT_DONT_DOWNLOAD);
+        }
+        boolean network=false,peers=false;
         for(int n=0;n<360&&!stopped;n++){
             handle=manager.find(id);
             if(fixturePort!=0&&n%8==1&&handle!=null&&handle.isValid())
                 handle.swig().connect_peer(new TcpEndpoint("127.0.0.1",fixturePort).swig());
+            if(fixturePort==0&&n%20==0&&handle!=null&&handle.isValid()){
+                int count=handle.status().numPeers();
+                peers|=count>0;
+                network|=peers||manager.dhtNodes()>0;
+                if(n==120||n==240)handle.forceDHTAnnounce();
+                progress.accept((network?"Connected peers: "+count:"Joining peer discovery network")+
+                    " ("+(n/4)+" of 90 seconds)");
+            }
             if(handle!=null&&handle.isValid()&&handle.status().hasMetadata()){
                 info=handle.torrentFile();
                 if(info!=null&&info.isValid()&&!info.isPrivate()&&info.numFiles()<=4096)return;
@@ -55,7 +92,8 @@ final class Swarm {
             }
             Thread.sleep(250);
         }
-        throw new IOException();
+        if(stopped)throw new IOException();
+        throw new DiscoveryTimeout(network,peers);
     }
     Map<Integer,String> choices()throws IOException{
         Map<Integer,String> videos=new LinkedHashMap<>();

@@ -13,8 +13,19 @@ final class Torrents {
     private final WebView web;
     private final File root;
     private volatile Swarm current;
+    private String owner;
+    private final android.content.SharedPreferences approvals;
+    @JavascriptInterface public boolean allowed(String profile){
+        return profile!=null&&approvals.getBoolean(profile,false);
+    }
+    @JavascriptInterface public synchronized boolean forget(String profile){
+        if(profile==null)return false;
+        if(profile.equals(owner))reset();
+        return approvals.edit().remove(profile).commit();
+    }
     private volatile boolean destroyed;
     Torrents(Activity a,WebView w){
+        approvals=a.getSharedPreferences("torrent-consent",0);
         activity=a;web=w;root=new File(a.getCacheDir(),"p2p");
         worker.execute(()->Swarm.discard(root));
     }
@@ -23,17 +34,28 @@ final class Torrents {
             if(!destroyed&&current==s)web.evaluateJavascript("window.torrentResult("+JSONObject.quote(s.key)+","+JSONObject.quote(event)+","+JSONObject.quote(data)+")",null);
         });
     }
-    @JavascriptInterface public synchronized void begin(String id,String hash,String encoded){
+    @JavascriptInterface public synchronized void begin(String id,String hash,String encoded,String profile){
+        if(profile==null||profile.isEmpty()||profile.length()>150)return;
         if(destroyed||id==null||!id.matches("[a-f0-9]{32}"))return;
         reset();
+        owner=profile;
         Swarm s=current=new Swarm(root,id);
         activity.runOnUiThread(()->{
             if(destroyed||s!=current||activity.isFinishing())return;
-            new AlertDialog.Builder(activity).setTitle("Allow this torrent session?")
-              .setMessage("Peer discovery and playback expose your IP address and torrent identifier to other participants. You download and upload pieces using your connection. The selected video may use its full size in temporary storage. Only play content you have permission to share.")
+            if(allowed(profile)){worker.execute(()->run(s,hash,encoded));return;}
+            new AlertDialog.Builder(activity).setTitle("Allow torrents for this profile?")
+              .setMessage("Peer discovery and playback expose your IP address and torrent identifier to other participants. You download and upload pieces using your connection. The selected video may use its full size in temporary storage. Only play content you have permission to share. Allow remembers this choice across restarts, including private mode. Revoke it in Settings.")
               .setNegativeButton("Cancel",(d,i)->reply(s,"error","Torrent cancelled"))
               .setOnCancelListener(d->reply(s,"error","Torrent cancelled"))
-              .setPositiveButton("Allow once",(d,i)->worker.execute(()->run(s,hash,encoded))).show();
+              .setPositiveButton("Allow",(d,i)->{
+                  synchronized(Torrents.this){
+                      if(destroyed||current!=s||s.stopped)return;
+                      if(!approvals.edit().putBoolean(profile,true).commit()){
+                          reply(s,"error","Could not save torrent approval. Check device storage.");return;
+                      }
+                      worker.execute(()->run(s,hash,encoded));
+                  }
+              }).show();
         });
     }
     private void run(Swarm s,String hash,String encoded){
@@ -41,12 +63,15 @@ final class Torrents {
             if(s.stopped)return;
             if(encoded!=null&&!encoded.isEmpty()){
                 if(encoded.length()>2800000)throw new IOException();
-                hash=Swarm.fromTorrent(android.util.Base64.decode(encoded,0));
+                try{hash=s.loadFile(android.util.Base64.decode(encoded,0));}
+                catch(IOException|RuntimeException e){
+                    reply(s,"error","Choose a valid public v1 torrent file with at most 4096 files.");return;
+                }
             }
             if(hash==null||!hash.matches("[0-9a-fA-F]{40}"))throw new IOException();
             reply(s,"status","Finding peers and loading torrent details…");
             reply(s,"hash",hash);
-            s.connect(hash);
+            s.connect(hash,0,message->reply(s,"status",message));
             JSONArray videos=new JSONArray();
             for(Map.Entry<Integer,String> item:s.choices().entrySet()){
                 if(videos.length()>=500)break;
@@ -66,8 +91,12 @@ final class Torrents {
                 }
                 for(int i=0;i<10&&!s.stopped;i++)Thread.sleep(100);
             }
-        }catch(Exception|LinkageError e){
-            reply(s,"error","Torrent unavailable. Check the public v1 hash, peers and connection.");
+        }catch(Swarm.DiscoveryTimeout e){
+            reply(s,"retryable",e.getMessage());
+        }catch(LinkageError e){
+            reply(s,"error","Torrent engine unavailable on this device. Try a direct video.");
+        }catch(Exception e){
+            if(!s.stopped)reply(s,"error","Could not open this torrent. Check storage or try another source.");
         }finally{s.shutdown();}
     }
     @JavascriptInterface public void statistics(String key,boolean enabled){
@@ -81,7 +110,7 @@ final class Torrents {
     }
     @JavascriptInterface public synchronized void reset(){
         if(current!=null)current.stopped=true;
-        current=null;
+        current=null;owner=null;
     }
     void destroy(){destroyed=true;reset();}
     WebResourceResponse serve(String key,WebResourceRequest request){

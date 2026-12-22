@@ -20,6 +20,20 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class NativeTest {
+    @Test public void nativeTorrentStartup()throws Exception{
+        Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Swarm swarm=new Swarm(ctx.getCacheDir(),"qa-"+java.util.UUID.randomUUID());
+        Thread cancel=new Thread(()->{SystemClock.sleep(2500);swarm.stopped=true;});
+        cancel.start();
+        try{
+            swarm.connect("1234567890abcdef1234567890abcdef12345678",1);
+            fail("Unexpected fixture peers");
+        }catch(IOException expected){
+            assertTrue("Early startup failure",swarm.stopped);
+            assertNotNull("Missing native handle",swarm.handle);
+            assertTrue(swarm.handle.isValid());
+        }finally{swarm.shutdown();cancel.join();}
+    }
     @Test public void publicCastLinksOnly()throws Exception{
         assertTrue(ScreenCast.eligible(Endpoint.parse("https://example.org/video.mp4",true)));
         assertTrue(ScreenCast.eligible(Endpoint.parse("https://example.org/movie.webm",true)));

@@ -40,7 +40,7 @@ gaps and update the registry when dependencies or integrations change.
   Keep touch targets stable, focus visible and motion optional. Check narrow
   phones, landscape, safe areas, long labels and enlarged text.
 - Treat provider data as untrusted. Preserve HTTPS validation, host confirmation
-  and per-session peer consent. Keep account secrets off the web bridge.
+  and explicit, revocable per-profile torrent consent. Keep account secrets off the web bridge.
   Redact tokens, private URLs and playback details from logs and reports.
 - Check profile isolation, private history, child restrictions and analytics
   consent against PRIVACY.txt. Test resume, data saver, manual source selection

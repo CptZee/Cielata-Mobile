@@ -32,6 +32,8 @@ Android downloads can keep contacting the selected media host after you leave th
 
 Android remembers removed saved titles (ID, name and type) locally per profile until restored or cleared. Reviewing a cloud save reads the account library. Confirming removal updates the saved list and retains history and positions.
 
+On Android, choosing Allow for torrents remembers approval for that adult profile across sessions, including private mode. Starting a torrent exposes the IP address and torrent identifier to peers and can upload data even while paused. Settings > Revoke torrent approval stops the current torrent and clears permission. Clearing the profile also clears permission. Provider and media host permissions remain separate.
+
 On Android, Cast discovers receivers on your network through Google Play services. After approval the selected receiver receives the complete public media URL and requests the video directly. Only cast links you are allowed to share. Connected displays can show video and captions to others. LAN watch parties use WebRTC and exchange connection details, playback timing and chat directly with the invited peer. Share pairing codes privately. Each viewer supplies their own local video.
 
 Optional subtitle translation uses Google ML Kit on the device. Language models may download over Wi-Fi. Google services may receive network, device and SDK usage information. Subtitle text is processed locally. Release reminders store titles and times in the active profile. Android schedules a generic notification without the title. Remove reminders from Settings.

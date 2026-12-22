@@ -24,10 +24,10 @@ foreach($file in @('debug/Cielata-debug.apk','androidTest/debug/Cielata-debug-an
     if($LASTEXITCODE){throw 'Emulator install failed'}
 }
 $runner='app.cielata.mobile.qa.test/androidx.test.runner.AndroidJUnitRunner'
-foreach($phase in 'enqueue','restore'){
+foreach($phase in 'enqueue','restore','approve','remember'){
     $run=& $adb -s $Serial shell am instrument -w -e phase $phase -e class app.cielata.mobile.RestartTest $runner
     $run
-    if($LASTEXITCODE -or !($run -match '^OK \(1 test\)')){throw 'Background work test failed'}
+    if($LASTEXITCODE -or !($run -match '^OK \(1 test\)')){throw "Restart test failed in $phase"}
 }
 $result=& $adb -s $Serial shell am instrument -w -e class app.cielata.mobile.NativeTest $runner
 $result

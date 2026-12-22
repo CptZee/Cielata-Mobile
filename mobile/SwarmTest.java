@@ -19,7 +19,17 @@ public class SwarmTest {
       out.write("d4:infod6:lengthi110000e4:name10:sample.mp412:piece lengthi16384e6:pieces140:".getBytes("US-ASCII"));
       for(int i=0;i<data.length;i+=16384)out.write(MessageDigest.getInstance("SHA-1").digest(Arrays.copyOfRange(data,i,Math.min(data.length,i+16384))));
       out.write("ee".getBytes("US-ASCII"));
-      String hash=Swarm.fromTorrent(out.toByteArray());
+      String hash=Swarm.publicInfo(out.toByteArray()).infoHash().toHex();
+      Swarm local=new Swarm(root,"metadata");
+      try{
+        ByteArrayOutputStream tagged=new ByteArrayOutputStream();
+        tagged.write("d8:announce23:https://example.org/abc".getBytes("US-ASCII"));
+        tagged.write(out.toByteArray(),1,out.size()-1);
+        if(!hash.equals(local.loadFile(tagged.toByteArray())))throw new AssertionError("Info hash changed");
+        local.connect(hash,1);
+        if(!local.handle.trackers().isEmpty()||!local.choices().containsKey(0))throw new AssertionError("Offline metadata");
+        System.out.println("File metadata available without peers, trackers stripped");
+      }finally{local.shutdown();}
       s.info=new TorrentInfo(out.toByteArray());
       SettingsPack sp=new SettingsPack();
       sp.setEnableDht(false);sp.setEnableLsd(false);sp.listenInterfaces("127.0.0.1:0");

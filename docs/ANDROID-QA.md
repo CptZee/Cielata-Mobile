@@ -1,4 +1,20 @@
-# Android 0.6.0-rc.1 validation
+# Android 0.6.0-rc.2 validation
+
+Build 23 passed six browser suites and fifteen emulator checks. It installed
+over RC1 on CielataQA with the same signing certificate and first-install time.
+
+- Offline Android instrumentation tapped Allow with an invalid test hash,
+  verified a new process skipped the prompt for the same profile, confirmed
+  a different profile had no approval and verified revocation. These checks
+  run separately from the encrypted library restart fixture.
+- Android loaded the native torrent library and created a loopback-only handle.
+  Windows fixtures verified tracker stripping, file listing without peers,
+  loopback metadata exchange, piece verification, seeking and shutdown.
+- A browser fixture simulated a metadata timeout and started a fresh attempt.
+  No public swarm or user torrent was contacted. Live peer availability,
+  discovery on restricted networks and physical phones remain unverified.
+
+## Android 0.6.0-rc.1 validation
 
 Build 22 passed six browser suites and twelve Android instrumentation checks.
 It upgraded the development preview (build 21) in place on the isolated

@@ -1,6 +1,6 @@
-# Cielata Android 0.6.0-rc.1
+# Cielata Android 0.6.0-rc.2
 
-Development build 22 uses the local test certificate. Keep 0.5.8 installations
+Development build 23 uses the local test certificate. Keep 0.5.8 installations
 on the stable channel. The candidate checks for stable releases, including
 the eventual 0.6.0 version. Android requires matching signing certificates
 for an in-place upgrade.
@@ -226,14 +226,14 @@ and are hidden in private sessions and child profiles.
 ## Source filtering
 Open Sources and tap an installed provider to load its results. More → Change source opens the same controls in the player. Filter by quality, type, provider, codec, language, minimum seeders, maximum size, HDR and exclusions. Settings → Data saver hides 4K and 1080p independently of Clear filters. Results stay in provider order and load 20 at a time after filtering. Smart Play chooses among loaded playable matches. Prioritize reliable torrents is optional. Popular marks the provider's highest reported seeder count of at least ten. Last used is saved as a fingerprint per title or episode after playback starts. Private sessions skip filter and source history writes. Clear history removes those fingerprints.
 
-External HTTPS offers open with confirmation outside the app. HTTPS .torrent links require host approval and a separate torrent session prompt.
+External HTTPS offers open with confirmation outside the app. HTTPS .torrent links require separate host approval in addition to the profile torrent setting.
 
 ## Peer playback
 
-Use Files in the player to browse a multi-video torrent. Common S01E02 and 1x02 names are grouped by season. Switching stops the current session and prompts again. The picker is disabled during watch parties. Buffer statistics optionally includes peer count and upload/download rates. New Library torrent history entries keep a local info hash and file index for resume, excluding tracker URLs. They are excluded from account sync. Private sessions skip history updates. Clear watch history to remove saved progress.
-Open Library and paste a public BitTorrent v1 magnet or hex info hash, or choose a .torrent file up to 2 MB. Enabled stream add-ons can also provide infoHash, fileIdx or magnet results. Allow each session separately. Only use media you have permission to distribute. Your IP address and torrent identifier are visible to other participants. Playback uploads pieces, including while paused, and can download the full selected file. Close or stop the player to end sharing. Temporary files are cleared on shutdown or next launch after a crash.
+Use Files in the player to browse a multi-video torrent. Common S01E02 and 1x02 names are grouped by season. Switching stops the previous transfer and uses your existing torrent approval. The picker is disabled during watch parties. Buffer statistics optionally includes peer count and upload/download rates. New Library torrent history entries keep a local info hash and file index for resume, excluding tracker URLs. They are excluded from account sync. Private sessions skip history updates. Clear watch history to remove saved progress.
+Open Library and paste a public BitTorrent v1 magnet or hex info hash, or choose a .torrent file up to 2 MB. Enabled stream add-ons can also provide infoHash, fileIdx or magnet results. Choose **Allow** to remember torrent permission for the current adult profile, including private mode and future launches. Settings > Revoke torrent approval stops playback and clears this permission. Clearing profile data also clears it. Only use media you have permission to distribute. Your IP address and torrent identifier are visible to other participants. Playback uploads pieces, including while paused, and can download the full selected file. Close or stop the player to end sharing. Temporary files are cleared on shutdown or next launch after a crash.
 
-Discovery uses DHT, ignoring embedded trackers and web seeds. Files are used for their v1 info hash only. Private torrents, tracker-only swarms and v2-only links are unsupported. MP4, M4V, WebM and MKV depend on WebView codecs. Multi-file results show up to 500 choices. One session at a time, no kids profiles. The build pins libtorrent4j 2.1.0-39 and the Android Gradle plugin 9.0.1. Initial builds require access to Maven Central and Google's Android Maven repository.
+Discovery uses DHT, ignoring embedded trackers and web seeds. For .torrent files the validated info dictionary supplies the file list without a network lookup. Magnets need peers to provide metadata. The app retries discovery after 30 and 60 seconds and offers Retry torrent after 90 seconds. A file list does not guarantee downloadable pieces. Private torrents, tracker-only swarms and v2-only links are unsupported. MP4, M4V, WebM and MKV depend on WebView codecs. Multi-file results show up to 500 choices. One session at a time, no kids profiles. The build pins libtorrent4j 2.1.0-39 and the Android Gradle plugin 9.0.1. Initial builds require access to Maven Central and Google's Android Maven repository.
 
 Downloaded episodes offer Play next in More and at the end of playback. Only the immediately following episode in the same season qualifies. Adults can enable an eight-second autoplay countdown under Settings or More. Kids always choose manually from shared downloads. Watch parties skip this feature.
 

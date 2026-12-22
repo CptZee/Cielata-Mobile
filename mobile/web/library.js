@@ -152,6 +152,15 @@ function settings(){
     options.append(option(label,prefs,field,()=>{write('preferences',prefs);applyPrefs()}));
   }
   if(window.CielataCast)options.append(btn('Stop casting',()=>window.CielataCast.stop()));
+  if(torrents?.allowed?.(viewer.id)){
+    options.append(el('h2','Torrent playback'),el('p','Allowed for this profile, including private mode. Peers see your IP address and you upload while connected.'),
+      btn('Revoke torrent approval',()=>{
+        if(playing?.torrent)stopVideo();
+        cancelTorrent();
+        if(!torrents.forget(viewer.id))return inform('Could not revoke approval. Try again.');
+        render(scrollY);inform('Torrent approval removed');
+      }));
+  }
   downloadSettings(options);cleanupSettings(options);
   if(!privateMode&&window.CielataTools?.remind){
     const reminders=read('reminders',[]);
@@ -295,6 +304,7 @@ function profileExtras(){
       ask.replaceChildren(el('p','Clear this profile’s saved titles, history, add-ons and settings? This cannot be undone. Your name, downloads, other profiles and cloud account will stay.'),
         btn('Cancel',()=>ask.replaceChildren()),btn('Clear local data',()=>{
           stopVideo();signOut();bridge?.reset();feed=null;
+          if(torrents?.forget&&!torrents.forget(viewer.id))return inform('Could not clear torrent approval');
           for(const r of read('reminders',[]))window.CielataTools?.remind(r.id,0);
           for(const k of ['reminders','removedSaved','library','catalog','history','marks','preferences','custom','ratings','priority','recent','timings','providers','sourceFilters','lastSources','offlineCleanup'])localStorage.removeItem(key(k));
           selectViewer(viewer);

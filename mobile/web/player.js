@@ -238,11 +238,11 @@ function playFile(file,m,v,token,pack=null,sourceKey=null,variants=[]){
       const tag=episodeTag(f.name);
       const series=m.type==='series'&&tag;
       const episode=series?m.videos?.find(e=>e.season===tag.season&&e.episode===tag.episode)||{...tag,title:f.name}:null;
-      drawer.replaceChildren(el('h2','Switch video?'),el('p',f.name),el('p','This stops the current session and requests permission again.'),
+      drawer.replaceChildren(el('h2','Switch video?'),el('p',f.name),el('p','This stops the current torrent and opens the selected file.'),
         btn('Cancel',showPack),btn('Stop and switch',()=>{
           if(room||closed)return;
           close();
-          beginTorrent(main,pack.hash,'',series?m:null,episode,f.index);
+          beginTorrent(main,pack.hash,pack.encoded||'',series?m:null,episode,f.index);
         },'primary'));
       drawer.scrollTop=0;
     },pack.selected.index);

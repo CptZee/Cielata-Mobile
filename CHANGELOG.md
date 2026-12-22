@@ -1,5 +1,11 @@
 # Android release history
 
+## 0.6.0-rc.2 (development build 23)
+
+- Remember torrent approval per adult profile until revoked or cleared.
+- Read public torrent file lists locally without using embedded trackers or web seeds.
+- Retry peer discovery during metadata lookup and show specific timeout guidance with a retry button.
+
 ## 0.6.0-rc.1 (development build 22)
 
 - Preserve guest playback position when a LAN host closes the video. Pause guests after five seconds without timing updates.

@@ -15,7 +15,9 @@ const base='https://app.cielata.invalid/';
     window.attempts=0;
     window.swarmCalls=[];
     window.CielataTorrents={
-      begin(id,hash,encoded){
+      begin(id,hash,encoded,profile){
+        window.peerProfile=profile;
+        if(window.noPeers)return torrentResult(id,'retryable','No peers found after 90 seconds.');
         swarmCalls.push(['begin',hash,encoded.length]);
         if(!window.allowPeers)return torrentResult(id,'error','Torrent cancelled');
         torrentResult(id,'hash',hash||'a'.repeat(40));
@@ -223,7 +225,15 @@ const base='https://app.cielata.invalid/';
   await magnet.fill('magnet:?xt=urn:btih:'+'b'.repeat(40)+'&tr=https://ignored.example');
   await click('Open');await page.getByText('Torrent cancelled').waitFor();
   assert.deepEqual(await page.evaluate(()=>swarmCalls),[['begin','b'.repeat(40),0],['stop']]);
-  await page.evaluate(()=>window.allowPeers=true);
+  await page.evaluate(()=>{window.allowPeers=true;window.noPeers=true});
+  await click('Open');
+  assert.equal(await page.evaluate(()=>peerProfile),'default');
+  await page.getByText('No peers found after 90 seconds.').waitFor();
+  const oldAttempt=await page.evaluate(()=>pendingTorrent.id);
+  await page.evaluate(()=>window.noPeers=false);
+  await click('Retry torrent');
+  assert.notEqual(await page.evaluate(()=>pendingTorrent.id),oldAttempt);
+  await click('Cancel');
   await click('Open');await page.locator('.packList').getByText('Pilot.S01E01.webm').click();
   await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0);
   await click('Close');
